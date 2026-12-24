@@ -35,6 +35,7 @@ type route struct {
 	Port                  int
 }
 type state struct {
+	AdministratorHash                                      string `json:",omitempty"`
 	Domain, Session, Encryption, Hmac, Key, Client, Digest string
 	CA                                                     []byte
 	Certs                                                  map[string]map[string][]byte
@@ -103,6 +104,10 @@ func load(domain string, routes []route) (state, error) {
 			}
 		}
 		s, err = generate(domain, routes)
+		if err != nil {
+			return s, err
+		}
+		s.AdministratorHash, err = initialPassword("/etc/qlab")
 		if err != nil {
 			return s, err
 		}
@@ -189,16 +194,26 @@ func validate(users []byte) error {
 	}
 	return nil
 }
-func Apply(domain, path string) error {
+func ValidateDomain(domain string) error {
 	if !strings.Contains(domain, ".") || len(validation.IsDNS1123Subdomain("auth."+domain)) != 0 {
 		return errors.New("invalid DNS domain")
 	}
-	users, err := os.ReadFile(path)
-	if err != nil {
+	return nil
+}
+func Apply(domain, path string) error {
+	if err := ValidateDomain(domain); err != nil {
 		return err
 	}
-	if err = validate(users); err != nil {
-		return err
+	var users []byte
+	var err error
+	if path != "" {
+		users, err = os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if err = validate(users); err != nil {
+			return err
+		}
 	}
 	routes := []route{{"authelia", "qlab-auth", "auth." + domain, 9091}, {"forgejo", "qlab-git", "git." + domain, 3000}}
 	for _, dep := range []struct{ ns, name string }{{"qlab-system", "cnpg"}, {"kube-system", "traefik"}} {
@@ -211,6 +226,10 @@ func Apply(domain, path string) error {
 		return err
 	}
 	s, err := load(domain, routes)
+	if err != nil {
+		return err
+	}
+	users, err = s.userDatabase(users)
 	if err != nil {
 		return err
 	}
@@ -253,6 +272,11 @@ func Apply(domain, path string) error {
 			return err
 		}
 	}
+	if s.AdministratorHash != "" {
+		if err = seedAvatar(domain); err != nil {
+			return fmt.Errorf("seed administrator avatar: %w", err)
+		}
+	}
 	_, err = kubectl(nil, "-n", "qlab-git", "exec", "deploy/forgejo", "-c", "forgejo", "--", "sh", "-ec", `
  users=$(forgejo admin user list)
  if ! echo "$users" | grep -Eq "^[0-9]+"; then
@@ -262,5 +286,11 @@ func Apply(domain, path string) error {
  if ! echo "$list" | grep -qw authelia; then
  forgejo admin auth add-oauth --name authelia --provider openidConnect --key forgejo --secret "$(cat /oauth/client)" --auto-discover-url "$1" --scopes "email profile groups" --group-claim-name groups --admin-group forgejo-admins
  fi`, "sh", "https://auth."+domain+"/.well-known/openid-configuration")
+	if err == nil && s.AdministratorHash != "" {
+		fmt.Printf("Administrator: https://git.%s/user/oauth2/authelia (login: administrator)\n", domain)
+		if _, statErr := os.Stat("/etc/qlab/administrator.password"); statErr == nil {
+			fmt.Println("Initial password: sudo cat /etc/qlab/administrator.password")
+		}
+	}
 	return err
 }

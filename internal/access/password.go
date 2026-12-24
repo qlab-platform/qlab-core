@@ -30,9 +30,13 @@ func HashPassword() error {
 	if len(password) < 12 {
 		return fmt.Errorf("minimum 12 bytes")
 	}
+	fmt.Println(passwordHash(password))
+	return nil
+}
+
+func passwordHash(password []byte) string {
 	salt := make([]byte, 16)
 	rand.Read(salt)
 	encode := base64.RawStdEncoding.EncodeToString
-	fmt.Printf("$argon2id$v=19$m=65536,t=3,p=2$%s$%s\n", encode(salt), encode(argon2.IDKey(password, salt, 3, 65536, 2, 32)))
-	return nil
+	return fmt.Sprintf("$argon2id$v=19$m=65536,t=3,p=2$%s$%s", encode(salt), encode(argon2.IDKey(password, salt, 3, 65536, 2, 32)))
 }

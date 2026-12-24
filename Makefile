@@ -25,3 +25,11 @@ access: build
 	multipass transfer bootstrap "$(VM):bootstrap-access"
 	multipass transfer users.yaml "$(VM):users.yaml"
 	multipass exec "$(VM)" -- sudo ./bootstrap-access access "$(DOMAIN)" users.yaml
+
+.PHONY: install multipass-install
+install: build
+	multipass transfer bootstrap "$(VM):bootstrap"
+	multipass exec "$(VM)" -- sudo ./bootstrap install "$(DOMAIN)"
+
+multipass-install:
+	QLAB_FULL=1 QLAB_KEEP="$(KEEP)" QLAB_VM="$(VM)" go test -timeout 50m -tags multipass -count=1 -v ./integration

@@ -24,11 +24,27 @@ func run() error {
 	if len(os.Args) == 2 && os.Args[1] == "hash-password" {
 		return access.HashPassword()
 	}
-	accessMode := len(os.Args) == 4 && os.Args[1] == "access"
-	if !accessMode && ((len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) || !valid(os.Args[1])) {
-		return errors.New("usage: bootstrap plan|apply|check [--config qlab.yaml] or bootstrap access DOMAIN users.yaml")
+	if len(os.Args) < 2 {
+		return errors.New(usage)
 	}
 	action := os.Args[1]
+	install := action == "install"
+	accessMode := action == "access"
+	var domain, path string
+	if install || accessMode {
+		if len(os.Args) < 3 || len(os.Args) > 4 {
+			return errors.New(usage)
+		}
+		domain = os.Args[2]
+		if err := access.ValidateDomain(domain); err != nil {
+			return err
+		}
+		if len(os.Args) == 4 {
+			path = os.Args[3]
+		}
+	} else if !valid(action) || (len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) {
+		return errors.New(usage)
+	}
 	if runtime.GOOS != "linux" || os.Geteuid() != 0 {
 		return errors.New("run as root on Ubuntu 24.04")
 	}
@@ -65,13 +81,15 @@ func run() error {
 		if len(changes) != 0 {
 			return errors.New("apply base first")
 		}
-		return access.Apply(os.Args[2], os.Args[3])
+		return access.Apply(domain, path)
 	}
 	for _, c := range changes {
 		fmt.Printf("%s /%s %04o\n", c.Action, c.Path, c.Mode)
 	}
 	var selected components.Config
-	if len(os.Args) == 4 {
+	if install {
+		selected = components.Config{K3s: true, PostgreSQL: true}
+	} else if len(os.Args) == 4 {
 		selected, err = components.Load(os.Args[3])
 		if err != nil {
 			return err
@@ -85,7 +103,7 @@ func run() error {
 		fmt.Println("ensure", c.Name)
 	}
 	count := len(changes) + len(pending)
-	if action == "apply" && count > 0 {
+	if (action == "apply" || install) && count > 0 {
 		if err = base.Apply(root, changes); err != nil {
 			return err
 		}
@@ -104,6 +122,9 @@ func run() error {
 			return errors.New("verification failed")
 		}
 	}
+	if install {
+		return access.Apply(domain, path)
+	}
 	fmt.Printf("changes=%d\n", count)
 	if action == "check" && count > 0 {
 		return errors.New("installation requires changes")
@@ -112,3 +133,5 @@ func run() error {
 }
 
 func valid(s string) bool { return s == "plan" || s == "apply" || s == "check" }
+
+const usage = "usage: bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password"

@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"os/exec"
@@ -52,6 +53,21 @@ func TestBootstrap(t *testing.T) {
 		if !strings.HasSuffix(strings.TrimSpace(out), fmt.Sprintf("changes=%d", n)) {
 			t.Fatal(out)
 		}
+	}
+	if os.Getenv("QLAB_FULL") == "1" {
+		guest("sudo", "./bootstrap", "install", "qlab.test")
+		mp("transfer", "check-admin.sh", vm+":check-admin.sh")
+		guest("sudo", "sh", "check-admin.sh")
+		avatar, err := os.ReadFile("../internal/access/administrator.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		received := guest("sudo", "sh", "-ec", `curl -fsS --cacert /etc/qlab/access-ca.crt --resolve git.qlab.test:443:127.0.0.1 https://git.qlab.test/avatars/0e4388c33d9dadac653b348e7e716439 | sha256sum`)
+		if !strings.HasPrefix(received, fmt.Sprintf("%x ", sha256.Sum256(avatar))) {
+			t.Fatal("unexpected administrator avatar")
+		}
+		t.Log("verified administrator sign-in, privileges, avatar and repeat installation")
+		return
 	}
 	expect("plan", 6)
 	expect("apply", 6)
