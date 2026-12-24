@@ -47,7 +47,24 @@ func TestBudgetMultipass(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(defaultLimits(ns), "create", "-f", "-")
-	run(q, "create", "-f", "-")
+	zero, err := computeQuota(tenant, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(zero, "apply", "--server-side", "-f", "-")
+	run(nil, "wait", "--for=jsonpath={.status.hard.pods}=0", "quota/compute", "--timeout=30s")
+	for _, obj := range []M{
+		object("v1", "Pod", ns, "blocked", M{"containers": []M{{"name": "test", "image": "docker.io/nginxinc/nginx-unprivileged:1.27-alpine"}}}),
+		object("v1", "PersistentVolumeClaim", ns, "blocked", M{"accessModes": []string{"ReadWriteOnce"}, "resources": M{"requests": M{"storage": "1Gi"}}}),
+	} {
+		out, err := cmd(obj, "create", "-f", "-")
+		if err == nil || !strings.Contains(out, "exceeded quota") {
+			t.Fatal(out)
+		}
+		t.Log(out)
+	}
+	run(q, "apply", "--server-side", "-f", "-")
+	run(nil, "wait", `--for=jsonpath={.status.hard.limits\.cpu}=1250m`, "quota/compute", "--timeout=30s")
 	deploy := func(kind, name, yaml string) {
 		items, err := resources("qlab.test", tenant, kind, name, []byte(yaml))
 		if err != nil {
@@ -57,10 +74,15 @@ func TestBudgetMultipass(t *testing.T) {
 			run(o, "create", "-f", "-")
 		}
 	}
-	deploy("resources", "orders", `storageGi: 1
-resources:
-  requests: {cpu: 100m, memory: 256Mi}
-  limits: {cpu: 600m, memory: 512Mi}`)
+	dbs, err := databaseList(tenant, []byte(`databases:
+  - orders:
+      storageGi: 1
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: 600m, memory: 512Mi}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(dbs[0], "create", "-f", "-")
 	run(nil, "wait", "--for=condition=Ready", "cluster.postgresql.cnpg.io/db-orders", "--timeout=4m")
 	if out := run(nil, "exec", "db-orders-1", "-c", "postgres", "--", "psql", "-d", "app", "-Atc", "select 42"); strings.TrimSpace(out) != "42" {
 		t.Fatal(out)

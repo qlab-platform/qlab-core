@@ -71,35 +71,43 @@ func (r workloadResources) manifest(database bool) (M, error) {
 
 // Always emit the quota, including for a new tenant with no database requests.
 func computeQuota(tenant string, raw []byte) (M, error) {
-	c := capacity{"2000m", "2048Mi"}
-	if raw != nil {
-		c = capacity{}
-		if decode(raw, &c) != nil {
-			return nil, errors.New("expected a budget with cpu and memory")
+	var cfg struct {
+		CPU     string
+		Memory  string
+		Storage int `yaml:"storageGi"`
+	}
+	// A missing tenant directory or budget never grants capacity.
+	hard := M{"limits.cpu": "0", "limits.memory": "0", "requests.cpu": "0", "requests.memory": "0", "requests.storage": "0"}
+	if raw == nil {
+		for _, key := range []string{"pods", "persistentvolumeclaims", "count/deployments.apps", "count/ingresses.networking.k8s.io", "count/clusters.postgresql.cnpg.io", "services"} {
+			hard[key] = "0"
 		}
+	} else {
+		cfg.Storage = 12
+		if decode(raw, &cfg) != nil {
+			return nil, errors.New("expected cpu, memory and optional storageGi")
+		}
+		if cfg.Storage < 0 {
+			return nil, errors.New("storageGi cannot be negative")
+		}
+		cpu, mem, err := quantities(capacity{cfg.CPU, cfg.Memory})
+		if err != nil {
+			return nil, err
+		}
+		hard["requests.cpu"], hard["limits.cpu"] = cpu.String(), cpu.String()
+		hard["requests.memory"], hard["limits.memory"] = mem.String(), mem.String()
+		storage, err := resource.ParseQuantity(fmt.Sprintf("%dGi", cfg.Storage))
+		if err != nil || storage.Value()>>30 != int64(cfg.Storage) {
+			return nil, errors.New("invalid storageGi")
+		}
+		hard["requests.storage"] = storage.String()
 	}
-	cpu, mem, err := quantities(c)
-	if err != nil {
-		return nil, err
-	}
-	hard := M{"limits.cpu": cpu.String(), "limits.memory": mem.String(), "requests.cpu": cpu.String(), "requests.memory": mem.String()}
 	q := object("v1", "ResourceQuota", "tenant-"+tenant, "compute", M{"hard": hard})
 	q["metadata"].(M)["annotations"] = M{"argocd.argoproj.io/sync-wave": "-1"}
 	return q, nil
 }
 func readBudget(root *os.Root, tenant string) (M, error) {
-	path := "budgets/" + tenant + ".yaml"
-	info, err := root.Lstat(path)
-	if os.IsNotExist(err) {
-		return computeQuota(tenant, nil)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Size() > 4096 {
-		return nil, fmt.Errorf("invalid %s", path)
-	}
-	raw, err := root.ReadFile(path)
+	raw, err := optionalFile(root, "resources/"+tenant+"/budgets.yaml", 4096)
 	if err != nil {
 		return nil, err
 	}

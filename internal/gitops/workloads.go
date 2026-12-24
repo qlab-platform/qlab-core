@@ -52,11 +52,10 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 		if decode(b, &cfg) != nil || cfg.Size < 1 || cfg.Size > 10 {
 			return nil, errors.New("storageGi must be 1..10")
 		}
-		res, err := cfg.Resources.manifest(true)
+		db, err := (database{Size: cfg.Size, Resources: cfg.Resources}).cluster(tenant, name)
 		if err != nil {
 			return nil, err
 		}
-		db := object("postgresql.cnpg.io/v1", "Cluster", ns, "db-"+name, M{"instances": 1, "resources": res, "storage": M{"storageClass": "local-path", "size": fmt.Sprint(cfg.Size) + "Gi"}, "bootstrap": M{"initdb": M{"owner": "app", "database": "app"}}})
 		return []M{db}, nil
 	}
 	return nil, errors.New("unknown resource type")
@@ -65,7 +64,7 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 // The bootstrap-managed Argo application determines both tenant and type.
 // Repository files are data only. Never run repository scripts or templates.
 func generateWorkloads(app string) error {
-	for kind, folder := range map[string]string{"deployments": "apps", "publications": "routes", "resources": "requests", "network": "."} {
+	for kind, folder := range map[string]string{"deployments": "apps", "publications": "routes", "resources": "resources", "network": "."} {
 		prefix := "qlab-" + kind + "-"
 		if !strings.HasPrefix(app, prefix) {
 			continue
@@ -74,12 +73,14 @@ func generateWorkloads(app string) error {
 		if !label.MatchString(tenant) {
 			return errors.New("invalid tenant")
 		}
-		if kind == "resources" {
-			folder += "/" + tenant
-		}
-		domain, err := os.ReadFile("/seed/domain")
-		if err != nil {
-			return err
+
+		var domain []byte
+		if kind == "network" || kind == "publications" {
+			data, err := os.ReadFile("/seed/domain")
+			if err != nil {
+				return err
+			}
+			domain = data
 		}
 		root, err := os.OpenRoot(".")
 		if err != nil {
@@ -87,22 +88,13 @@ func generateWorkloads(app string) error {
 		}
 		defer root.Close()
 		var all []M
-		if kind == "resources" {
-			q, err := readBudget(root, tenant)
-			if err != nil {
-				return fmt.Errorf("budget %s: %w", tenant, err)
-			}
-			all = append(all, q)
-		}
 		var files []os.DirEntry
-		d, err := root.Open(folder)
-		if err == nil {
-			defer d.Close()
-			files, err = d.ReadDir(-1)
-			if err != nil {
-				return err
-			}
-		} else if !os.IsNotExist(err) {
+		if kind == "resources" {
+			all, err = tenantResources(root, tenant)
+		} else {
+			files, err = listFiles(root, folder)
+		}
+		if err != nil {
 			return err
 		}
 		for _, f := range files {

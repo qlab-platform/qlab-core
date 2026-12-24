@@ -48,12 +48,12 @@ sudo k3s kubectl -n tenant-acme get cep,cnp
 | Репозиторий | Файлы | Доступ на слияние в main |
 | --- | --- | --- |
 | qlab/users | users.yaml | qlab/administrators |
-| qlab/resources | budgets/acme.yaml и requests/acme/catalog.yaml | qlab/administrators |
+| qlab/resources | resources/acme/budgets.yaml и resources/acme/databases.yaml | qlab/administrators |
 | acme/deployments | apps/hello.yaml | Владелец hello |
 | acme/publications | routes/shop.yaml | Владелец приложения |
 | acme/network | hello.yaml | Владелец hello |
 
-[Бюджет CPU и памяти](internal/gitops/wiki/Resources.md) по умолчанию составляет 2000m и 2048Mi на тенанта, включая PostgreSQL. [Лимиты приложений](internal/gitops/wiki/Deployment.md) задаются на реплику. Для проверки на действующем стенде выполните `make multipass-budget VM=qlab-full`. Тест использует временный namespace с отдельной базой и двумя репликами.
+[Бюджет CPU, памяти и диска](internal/gitops/wiki/Resources.md) без resources/<тенант>/budgets.yaml равен нулю. Перед обновлением перенесите бюджеты и заявки в папки тенантов. Прежние файлы requests поддерживаются для чтения до переноса баз. [Лимиты приложений](internal/gitops/wiki/Deployment.md) задаются на реплику. Для проверки на действующем стенде выполните `make multipass-budget VM=qlab-full`. Тест использует временный namespace с отдельной базой и двумя репликами.
 
 В tenant-репозиториях слияние выполняет служба qlab-owners после [подтверждения владельцем SHA в PR](internal/gitops/wiki/Deployment.md). На старых приложениях без owners право первого изменения имеет administrator. При обновлении связи между приложениями закрываются. Заранее подготовьте [разрешения](internal/gitops/wiki/Network.md) для обеих сторон. После установки проверяйте `systemctl status qlab-owners` и состояние Argo CD.
 

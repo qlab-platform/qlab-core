@@ -7,10 +7,10 @@ import (
 
 func TestTenantBudgets(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(dir+"/budgets", 0700); err != nil {
+	if err := os.MkdirAll(dir+"/resources/acme", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dir+"/budgets/acme.yaml", []byte("cpu: 0.75\nmemory: 512Mi"), 0600); err != nil {
+	if err := os.WriteFile(dir+"/resources/acme/budgets.yaml", []byte("cpu: 0.75\nmemory: 512Mi"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(dir)
@@ -18,7 +18,7 @@ func TestTenantBudgets(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	for tenant, want := range map[string]capacity{"acme": {"750m", "512Mi"}, "other": {"2", "2Gi"}} {
+	for tenant, want := range map[string]capacity{"acme": {"750m", "512Mi"}, "other": {"0", "0"}} {
 		q, err := readBudget(root, tenant)
 		if err != nil {
 			t.Fatal(err)

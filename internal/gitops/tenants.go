@@ -38,10 +38,6 @@ func configureTenant(a api, name string) error {
 	if _, err := kube(nil, "-n", ns, "delete", "networkpolicy", "proxy-default", "--ignore-not-found"); err != nil {
 		return err
 	}
-	quota := M{"hard": M{"count/deployments.apps": "8", "count/ingresses.networking.k8s.io": "12", "count/clusters.postgresql.cnpg.io": "3", "requests.storage": "12Gi", "pods": "25"}}
-	if err := apply(object("v1", "ResourceQuota", ns, "sandbox", quota)); err != nil {
-		return err
-	}
 	// Give operator-generated init containers defaults before quota admission.
 	if err := apply(defaultLimits(ns)); err != nil {
 		return err
@@ -64,7 +60,12 @@ func configureTenant(a api, name string) error {
 			return err
 		}
 		if kind == "resources" {
-			if _, err := kube(nil, "-n", ns, "wait", "--for=create", "resourcequota/compute", "--timeout=2m"); err != nil {
+			if _, err := kube(nil, "-n", ns, "wait", `--for=jsonpath={.spec.hard.requests\.storage}`, "resourcequota/compute", "--timeout=2m"); err != nil {
+				return err
+			}
+			// Release the previous storage cap only after Argo has installed its replacement.
+			quota := M{"hard": M{"count/deployments.apps": "8", "count/ingresses.networking.k8s.io": "12", "count/clusters.postgresql.cnpg.io": "3", "pods": "25"}}
+			if err := apply(object("v1", "ResourceQuota", ns, "sandbox", quota)); err != nil {
 				return err
 			}
 		}
