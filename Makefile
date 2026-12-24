@@ -1,0 +1,19 @@
+KEEP ?= 0
+VM ?= qlab-k3s
+
+.PHONY: test multipass multipass-keep shell build
+test:
+	go test ./...
+	go vet ./...
+
+multipass:
+	QLAB_KEEP="$(KEEP)" QLAB_VM="$(VM)" go test -timeout 25m -tags multipass -count=1 -v ./integration
+
+multipass-keep: KEEP=1
+multipass-keep: multipass
+
+shell:
+	multipass shell "$(VM)"
+
+build:
+	CGO_ENABLED=0 GOOS=linux go build -o bootstrap ./cmd/bootstrap

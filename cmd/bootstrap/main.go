@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/qlab-platform/qlab-core/internal/base"
+	"github.com/qlab-platform/qlab-core/internal/components"
 )
 
 func main() {
@@ -19,8 +20,8 @@ func main() {
 }
 
 func run() error {
-	if len(os.Args) != 2 || !valid(os.Args[1]) {
-		return errors.New("usage: bootstrap plan|apply|check")
+	if (len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) || !valid(os.Args[1]) {
+		return errors.New("usage: bootstrap plan|apply|check [--config qlab.yaml]")
 	}
 	action := os.Args[1]
 	if runtime.GOOS != "linux" || os.Geteuid() != 0 {
@@ -58,22 +59,43 @@ func run() error {
 	for _, c := range changes {
 		fmt.Printf("%s /%s %04o\n", c.Action, c.Path, c.Mode)
 	}
-	fmt.Printf("changes=%d\n", len(changes))
-	if len(changes) == 0 || action == "plan" {
-		return nil
+	var selected components.Config
+	if len(os.Args) == 4 {
+		selected, err = components.Load(os.Args[3])
+		if err != nil {
+			return err
+		}
 	}
-	if action == "check" {
-		return errors.New("base requires changes")
-	}
-	if err = base.Apply(root, changes); err != nil {
-		return err
-	}
-	remaining, err := base.Plan(root)
+	pending, err := selected.Plan()
 	if err != nil {
 		return err
 	}
-	if len(remaining) > 0 {
-		return errors.New("base verification failed")
+	for _, c := range pending {
+		fmt.Println("ensure", c.Name)
+	}
+	count := len(changes) + len(pending)
+	if action == "apply" && count > 0 {
+		if err = base.Apply(root, changes); err != nil {
+			return err
+		}
+		if err = components.Apply(pending); err != nil {
+			return err
+		}
+		remaining, err := base.Plan(root)
+		if err != nil {
+			return err
+		}
+		left, err := selected.Plan()
+		if err != nil {
+			return err
+		}
+		if len(remaining)+len(left) > 0 {
+			return errors.New("verification failed")
+		}
+	}
+	fmt.Printf("changes=%d\n", count)
+	if action == "check" && count > 0 {
+		return errors.New("installation requires changes")
 	}
 	return nil
 }
