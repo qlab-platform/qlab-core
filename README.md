@@ -19,6 +19,26 @@ sudo cat /etc/qlab/administrator.password
 
 Для Multipass команда `make install VM=имя DOMAIN=qlab.test` устанавливает стек на существующую VM. `make multipass-install` проверяет новую установку, повторный запуск и вход с проверкой прав в одноразовой VM. Добавьте `KEEP=1 VM=qlab-full`, чтобы сохранить её.
 
+## Cilium и внешний DNS
+
+Bootstrap устанавливает Cilium 1.20.6 через Helm SDK до ожидания Ready узла. Используются IPAM Kubernetes и kube-proxy. Flannel и встроенный обработчик политик k3s отключены. Архив [Helm Chart](https://helm.cilium.io/cilium-1.20.6.tgz) встроен в бинарник, SHA-256 `f7039072dc5b78e038aa6327deb37f6e74f9a0a659b9a2113e9616aab750d46a`. Образы Cilium и operator-generic загружаются с quay.io. При запуске k3s выбираются IPv4 DNS-серверы из /run/systemd/resolve/resolv.conf либо /etc/resolv.conf без локального stub. VM должна иметь сетевой доступ к upstream DNS и целевым сайтам.
+
+Для миграции старого одноузлового стенда QLab с Flannel сначала сделайте резервную копию и снимок остановленной VM. Обеспечьте доступ к образам, окно обслуживания и доступ к консоли узла. Команда prepare-cilium принимает только штатный unit QLab. Нужна перезагрузка для пересоздания сети Pod и очистки старых правил. Не запускайте gitops до готовности Cilium. Уберите настройки старого прокси из приложений.
+
+```sh
+sudo ./bootstrap prepare-cilium
+sudo reboot
+# После перезагрузки
+sudo ./bootstrap apply --config qlab.yaml
+sudo k3s kubectl -n kube-system rollout status ds/cilium
+sudo ./bootstrap gitops
+sudo k3s kubectl -n tenant-acme get cep,cnp
+```
+
+Для проверки на действующем стенде выполните `make multipass-network VM=qlab-full`. Тест создаёт временный namespace и проверяет оба сайта из контрольного Pod, смену разрешённого имени и отзыв доступа. Для успешного теста нужны внешние подключения к example.com и www.iana.org по TCP/443.
+
+При сбое миграции восстановите снимок целиком. [Примеры разрешений по именам](internal/gitops/wiki/Network.md).
+
 ## GitOps и Forgejo Wiki
 
 Для полной установки выполните `sudo ./bootstrap install qlab.test`. Эта команда включает GitOps. Для обновления старого стенда с администратором используйте эту же команду, чтобы обновить и Authelia. Для повторного применения только GitOps используйте `sudo ./bootstrap gitops`. Поддерживается одноузловой лабораторный K3s.
@@ -29,8 +49,11 @@ sudo cat /etc/qlab/administrator.password
 | --- | --- | --- |
 | qlab/users | users.yaml | qlab/administrators |
 | qlab/resources | requests/acme/catalog.yaml | qlab/administrators |
-| acme/deployments | apps/hello.yaml | acme/members |
-| acme/publications | routes/shop.yaml | acme/members |
+| acme/deployments | apps/hello.yaml | Владелец hello |
+| acme/publications | routes/shop.yaml | Владелец приложения |
+| acme/network | hello.yaml | Владелец hello |
+
+В tenant-репозиториях слияние выполняет служба qlab-owners после [подтверждения владельцем SHA в PR](internal/gitops/wiki/Deployment.md). На старых приложениях без owners право первого изменения имеет administrator. При обновлении связи между приложениями закрываются. Заранее подготовьте [разрешения](internal/gitops/wiki/Network.md) для обеих сторон. После установки проверяйте `systemctl status qlab-owners` и состояние Argo CD.
 
 Все репозитории кроме общего qlab/resources приватные. Для заявки используйте fork и PR. В main запрещены прямые push. Подтверждением служит слияние уполномоченным участником. Второй голос не требуется. Глобальные администраторы Forgejo сохраняют системные полномочия.
 
@@ -38,7 +61,7 @@ sudo cat /etc/qlab/administrator.password
 
 Для дополнительного тенанта с новым именем выполните `sudo ./bootstrap tenant studio`. Установщик создаст организацию, команду members, репозитории, namespace tenant-studio, квоты и отдельные проекты Argo CD. Применяется конфигурация из main. Плагин преобразует ограниченный формат YAML в разрешённые типы объектов. Пользовательские скрипты не исполняются. [Публикации](internal/gitops/wiki/Publication.md) работают через HTTPS по адресу `<маршрут>.<тенант>.apps.<базовый-домен>`. В routes/shop.yaml поле `visibility` принимает public (без входа), internal (любой вошедший), private (группа тенанта, по умолчанию) или none (отключено). Для локальной проверки используйте /etc/qlab/apps-ca.crt. Traefik удаляет Cookie и Set-Cookie на границе приложений. Для полноценной изоляции недоверенных приложений нужны дополнительные проверки и усиление политик безопасности.
 
-Используется [Argo CD Core 3.6.7](https://github.com/argoproj/argo-cd/blob/v3.6.7/manifests/core-install.yaml) без UI. SHA-256 исходного манифеста до gzip — `4ef58c3726ada9932de025ac6891cf473e2aefacfbf4d70b63a44f287947094f`. Для установки нужны quay.io и public.ecr.aws. Плагин монтируется с узла из /opt/qlab/gitops. Автоудаление при удалении файла включено только для публикаций. Для исправления некорректного YAML слейте исправление в main. Некорректный файл может заблокировать синхронизацию всего приложения, пока не исправлен.
+Используется [Argo CD Core 3.6.7](https://github.com/argoproj/argo-cd/blob/v3.6.7/manifests/core-install.yaml) без UI. SHA-256 исходного манифеста до gzip — `4ef58c3726ada9932de025ac6891cf473e2aefacfbf4d70b63a44f287947094f`. Для установки нужны quay.io и public.ecr.aws. Плагин монтируется с узла из /opt/qlab/gitops. Автоудаление при удалении файла включено для публикаций и сетевых правил. Для исправления некорректного YAML слейте исправление в main. Некорректный файл может заблокировать синхронизацию всего приложения, пока не исправлен.
 
 ```sh
 sudo k3s kubectl -n argocd get applications

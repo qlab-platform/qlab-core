@@ -75,23 +75,40 @@ type api struct {
 	client   *http.Client
 }
 
-func connect() (api, error) {
+func connection(config, cert, ip string) (api, error) {
+	if net.ParseIP(ip) == nil {
+		return api{}, errors.New("invalid Traefik ClusterIP")
+	}
 	var s struct{ Domain string }
-	b, err := os.ReadFile("/etc/qlab/access.json")
+	b, err := os.ReadFile(config)
 	if err != nil || json.Unmarshal(b, &s) != nil || s.Domain == "" {
 		return api{}, errors.New("install access first")
 	}
-	ca, err := os.ReadFile("/etc/qlab/access-ca.crt")
+	ca, err := os.ReadFile(cert)
 	pool := x509.NewCertPool()
 	if err != nil || !pool.AppendCertsFromPEM(ca) {
 		return api{}, errors.New("invalid CA")
 	}
 	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}, DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "tcp", "127.0.0.1:443")
+		return (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(ip, "443"))
 	}}
 	c := &http.Client{Transport: transport, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	key, err := token("owner", "write:organization,write:repository,read:user,write:issue")
-	return api{"https://git." + s.Domain, key, c}, err
+	return api{"https://git." + s.Domain, "", c}, nil
+}
+func connect() (api, error) {
+	ip, err := kube(nil, "-n", "kube-system", "get", "svc", "traefik", "-o", "jsonpath={.spec.clusterIP}")
+	if err != nil {
+		return api{}, err
+	}
+	if err = save(dir+"/traefik", ip); err != nil {
+		return api{}, err
+	}
+	a, err := connection("/etc/qlab/access.json", "/etc/qlab/access-ca.crt", string(ip))
+	if err != nil {
+		return a, err
+	}
+	a.key, err = token("owner", "write:organization,write:repository,read:user,write:issue")
+	return a, err
 }
 
 var notFound = errors.New("not found")

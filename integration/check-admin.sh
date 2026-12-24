@@ -10,9 +10,10 @@ cp "$pw" "$dir/original"
 ./bootstrap install qlab.test
 cmp -s "$dir/original" "$pw"
 cd "$dir"
+ip=$(cat /etc/qlab/gitops/traefik)
 request() {
     curl -fsS --max-time 30 --cacert /etc/qlab/access-ca.crt \
-        --resolve auth.qlab.test:443:127.0.0.1 --resolve git.qlab.test:443:127.0.0.1 \
+        --resolve auth.qlab.test:443:$ip --resolve git.qlab.test:443:$ip \
         -b cookie -c cookie "$@"
 }
 post() {

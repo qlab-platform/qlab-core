@@ -22,6 +22,9 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) == 2 && os.Args[1] == "watch-owners" {
+		return gitops.Watch()
+	}
 	if len(os.Args) == 3 && os.Args[1] == "publication-auth" {
 		return gitops.Serve(os.Args[2])
 	}
@@ -49,7 +52,7 @@ func run() error {
 		if len(os.Args) == 4 {
 			path = os.Args[3]
 		}
-	} else if (action == "gitops" && len(os.Args) == 2) || (action == "tenant" && len(os.Args) == 3) {
+	} else if (action == "prepare-cilium" && len(os.Args) == 2) || (action == "gitops" && len(os.Args) == 2) || (action == "tenant" && len(os.Args) == 3) {
 	} else if !valid(action) || (len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) {
 		return errors.New(usage)
 	}
@@ -84,6 +87,9 @@ func run() error {
 	changes, err := base.Plan(root)
 	if err != nil {
 		return err
+	}
+	if action == "prepare-cilium" {
+		return components.PrepareCilium()
 	}
 	if action == "gitops" {
 		return gitops.Install("")
@@ -151,4 +157,4 @@ func run() error {
 
 func valid(s string) bool { return s == "plan" || s == "apply" || s == "check" }
 
-const usage = "usage: bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | tenant NAME"
+const usage = "usage: bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | prepare-cilium | tenant NAME"

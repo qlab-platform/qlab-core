@@ -114,6 +114,10 @@ func (a api) org(org, team string, names []string) (string, error) {
 func (a api) protect(slug, team string) error {
 	path := "/repos/" + slug + "/branch_protections"
 	rule := M{"rule_name": "main", "enable_push": false, "enable_push_whitelist": false, "enable_merge_whitelist": true, "merge_whitelist_teams": []string{team}, "required_approvals": 0, "apply_to_admins": true}
+	if team == "" {
+		rule["merge_whitelist_teams"] = []string{}
+		rule["merge_whitelist_usernames"] = []string{bot}
+	}
 	err := a.call("GET", path+"/main", nil, nil)
 	if err == notFound {
 		return a.call("POST", path, rule, nil)
@@ -210,13 +214,16 @@ func Install(extra string) error {
 		}
 	}
 	for _, tenant := range names {
-		for _, part := range []string{"deployments", "publications", "resources"} {
+		for _, part := range []string{"deployments", "publications", "resources", "network"} {
 			if err = waitSync("qlab-" + part + "-" + tenant); err != nil {
 				return err
 			}
 		}
 	}
 	if err = waitSync("qlab-users"); err != nil {
+		return err
+	}
+	if err = installWatcher(); err != nil {
 		return err
 	}
 	fmt.Println("Repositories ready", a.url+"/qlab/users")

@@ -62,3 +62,13 @@ func TestNoImplicitPasswordRotation(t *testing.T) {
 		}
 	}
 }
+
+func TestCiliumChart(t *testing.T) {
+	chart, err := loader.LoadArchive(bytes.NewReader(ciliumChart))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chart.Metadata.Name != "cilium" || chart.Metadata.Version != "1.20.6" {
+		t.Fatal(chart.Metadata)
+	}
+}

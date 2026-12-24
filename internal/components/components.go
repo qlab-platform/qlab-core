@@ -61,6 +61,13 @@ func (cfg Config) Plan() ([]Component, error) {
 	}
 	var pending []Component
 	ready := exec.Command("systemctl", "is-enabled", "--quiet", "k3s.service").Run() == nil && exec.Command("systemctl", "is-active", "--quiet", "k3s.service").Run() == nil && nodeReady()
+	if ready {
+		needed, err := platform.Cilium(false)
+		if err != nil {
+			return nil, err
+		}
+		ready = !needed
+	}
 	if !ready {
 		pending = append(pending, Component{"k3s", func() error {
 			if err := installK3s(); err != nil {
@@ -68,6 +75,9 @@ func (cfg Config) Plan() ([]Component, error) {
 			}
 			if err := run("systemctl", "enable", "--now", "k3s.service"); err != nil {
 				return err
+			}
+			if _, err := platform.Cilium(true); err != nil {
+				return fmt.Errorf("install Cilium: %w", err)
 			}
 			return waitReady()
 		}})

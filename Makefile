@@ -38,3 +38,7 @@ multipass-install:
 gitops: build
 	multipass transfer bootstrap "$(VM):bootstrap"
 	multipass exec "$(VM)" -- sudo ./bootstrap gitops
+
+.PHONY: multipass-network
+multipass-network:
+	QLAB_VM="$(VM)" go test -timeout 6m -tags multipass -count=1 -v -run '^TestCiliumEgress$$' ./internal/gitops

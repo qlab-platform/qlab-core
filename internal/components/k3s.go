@@ -16,7 +16,7 @@ import (
 
 const binary = "/usr/local/bin/k3s"
 const service = "/etc/systemd/system/k3s.service"
-const unit = `[Unit]
+const legacyUnit = `[Unit]
 Description=QLab K3s server
 After=network-online.target
 Wants=network-online.target
@@ -36,12 +36,65 @@ TimeoutStartSec=240
 WantedBy=multi-user.target
 `
 
+var unit = strings.Replace(legacyUnit, "ExecStart=/usr/local/bin/k3s server\n", `ExecStartPre=/bin/sh -ec 'src=/run/systemd/resolve/resolv.conf; test -r "$$src" || src=/etc/resolv.conf; grep -E "^nameserver +[0-9]+[.]" "$$src" | grep -vE "^nameserver +127[.]" > /run/qlab-resolv.conf; test -s /run/qlab-resolv.conf'
+ExecStart=/usr/local/bin/k3s server --flannel-backend=none --disable-network-policy --resolv-conf=/run/qlab-resolv.conf
+`, 1)
+
+// PrepareCilium stages only the QLab-owned unit. Switching CNI on a running
+// node leaves old pod sandboxes and kube-router chains, so require a cold boot.
+func PrepareCilium() error {
+	b, err := os.ReadFile(service)
+	if err != nil {
+		return err
+	}
+	if string(b) == unit {
+		return nil
+	}
+	if string(b) != legacyUnit {
+		return fmt.Errorf("unrecognized k3s unit")
+	}
+	info, err := os.Lstat(service)
+	if err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("unsafe k3s unit")
+	}
+	nodes, err := exec.Command(binary, "kubectl", "get", "node", "-o", "name").Output()
+	if err != nil || len(strings.Fields(string(nodes))) != 1 {
+		return fmt.Errorf("expected a running single-node cluster")
+	}
+	if err = os.WriteFile("/run/qlab-cilium-reboot", []byte("reboot required\n"), 0600); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(service), ".qlab-cni-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	if _, err = file.WriteString(unit); err == nil {
+		err = file.Chmod(0644)
+	}
+	closeErr := file.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err = os.Rename(file.Name(), service); err != nil {
+		return err
+	}
+	fmt.Println("Reboot the node, then run bootstrap apply --config qlab.yaml")
+	return nil
+}
+
 var releases = map[string]struct{ file, sum string }{
 	"arm64": {"k3s-arm64", "01b36617b995c4f796072a711c52eb82631cb7340e0de07884b80ff6125118f0"},
 	"amd64": {"k3s", "ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107"},
 }
 
 func validateK3s() error {
+	if _, err := os.Stat("/run/qlab-cilium-reboot"); err == nil {
+		return fmt.Errorf("reboot to complete CNI migration")
+	}
 	if _, ok := releases[runtime.GOARCH]; !ok {
 		return fmt.Errorf("unsupported architecture %s", runtime.GOARCH)
 	}
@@ -60,6 +113,9 @@ func validateK3s() error {
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return err
+			}
+			if string(data) == legacyUnit {
+				return fmt.Errorf("existing Flannel node: take a snapshot, then run bootstrap prepare-cilium and reboot")
 			}
 			if string(data) != unit {
 				return fmt.Errorf("refusing to replace existing %s", path)

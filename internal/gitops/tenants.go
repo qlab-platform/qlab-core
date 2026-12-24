@@ -21,24 +21,28 @@ func configureTenant(a api, name string) error {
 		return err
 	}
 	// Do not let a tenant's applications reach other namespaces or the host.
-	same := M{"podSelector": M{}}
+
 	peer := func(namespace string) M {
 		return M{"namespaceSelector": M{"matchLabels": M{"kubernetes.io/metadata.name": namespace}}}
 	}
-	dns := peer("kube-system")
-	dns["podSelector"] = M{"matchLabels": M{"k8s-app": "kube-dns"}}
 	traefik := peer("kube-system")
 	traefik["podSelector"] = M{"matchLabels": M{"app.kubernetes.io/name": "traefik"}}
 	pods := M{"matchExpressions": []M{{"key": "app", "operator": "Exists"}}}
-	pol := M{"podSelector": pods, "policyTypes": []string{"Ingress", "Egress"}, "ingress": []M{{"from": []M{same, traefik}}}, "egress": []M{{"to": []M{same}}, {"to": []M{dns}, "ports": []M{{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}}}}}
+	pol := M{"podSelector": pods, "policyTypes": []string{"Ingress", "Egress"}, "ingress": []M{{"from": []M{traefik}, "ports": []M{{"port": "http", "protocol": "TCP"}}}}}
+	if err := apply(dnsPolicy(ns, pods)); err != nil {
+		return err
+	}
 	if err := apply(object("networking.k8s.io/v1", "NetworkPolicy", ns, "apps", pol)); err != nil {
+		return err
+	}
+	if _, err := kube(nil, "-n", ns, "delete", "networkpolicy", "proxy-default", "--ignore-not-found"); err != nil {
 		return err
 	}
 	quota := M{"hard": M{"count/deployments.apps": "8", "count/ingresses.networking.k8s.io": "12", "count/clusters.postgresql.cnpg.io": "3", "requests.storage": "12Gi", "pods": "25"}}
 	if err := apply(object("v1", "ResourceQuota", ns, "sandbox", quota)); err != nil {
 		return err
 	}
-	for _, kind := range []string{"resources", "deployments", "publications"} {
+	for _, kind := range []string{"resources", "deployments", "publications", "network"} {
 		slug := name + "/" + kind
 		var kinds []M
 		switch kind {
@@ -47,6 +51,8 @@ func configureTenant(a api, name string) error {
 			kinds = []M{{"group": "postgresql.cnpg.io", "kind": "Cluster"}}
 		case "deployments":
 			kinds = []M{{"group": "apps", "kind": "Deployment"}, {"group": "", "kind": "Service"}}
+		case "network":
+			kinds = []M{{"group": "networking.k8s.io", "kind": "NetworkPolicy"}, {"group": "cilium.io", "kind": "CiliumNetworkPolicy"}}
 		case "publications":
 			kinds = []M{{"group": "networking.k8s.io", "kind": "Ingress"}}
 		}
@@ -91,11 +97,11 @@ func tenants(a api, extra string) ([]string, error) {
 	mapping := M{"administrators": M{"qlab": []string{"administrators"}}}
 	root := M{}
 	for _, name := range names {
-		if _, err = a.org(name, "members", []string{"deployments", "publications"}); err != nil {
+		if _, err = a.org(name, "members", []string{"deployments", "publications", "network"}); err != nil {
 			return nil, err
 		}
-		for _, repo := range []string{"deployments", "publications"} {
-			if err = a.protect(name+"/"+repo, "members"); err != nil {
+		for _, repo := range []string{"deployments", "publications", "network"} {
+			if err = a.protect(name+"/"+repo, ""); err != nil {
 				return nil, err
 			}
 		}

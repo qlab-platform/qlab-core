@@ -98,6 +98,7 @@ spec:
 	if err != nil {
 		return err
 	}
+	raw = bytes.ReplaceAll(raw, []byte("imagePullPolicy: Always"), []byte("imagePullPolicy: IfNotPresent"))
 	var result bytes.Buffer
 	for _, doc := range bytes.Split(raw, []byte("\n---\n")) {
 		if len(bytes.TrimSpace(doc)) == 0 {
@@ -111,6 +112,7 @@ spec:
 			tpl := dep["spec"].(M)["template"].(M)
 			tpl["metadata"].(M)["annotations"] = M{"qlab.io/plugin": sum}
 			spec := tpl["spec"].(M)
+			spec["containers"].([]any)[0].(M)["imagePullPolicy"] = "IfNotPresent"
 			spec["hostAliases"] = []M{{"ip": string(ip), "hostnames": []string{host}}}
 			spec["volumes"] = append(spec["volumes"].([]any), M{"name": "qlab", "hostPath": M{"path": target, "type": "File"}}, M{"name": "qlab-tmp", "emptyDir": M{}}, M{"name": "qlab-config", "configMap": M{"name": "qlab-plugin"}}, M{"name": "seed", "secret": M{"secretName": "qlab-admin"}})
 			spec["containers"] = append(spec["containers"].([]any), M{"name": "qlab", "image": "quay.io/argoproj/argocd:v3.6.7", "command": []string{"/var/run/argocd/argocd-cmp-server"}, "securityContext": M{"runAsUser": 999, "runAsNonRoot": true, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true, "capabilities": M{"drop": []string{"ALL"}}}, "volumeMounts": []M{
@@ -169,9 +171,9 @@ func app(a api, slug, ns, name string, kinds []M) error {
 	if err = apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "AppProject", "metadata": metadata(name), "spec": M{"sourceRepos": []string{url}, "destinations": []M{dest}, "namespaceResourceWhitelist": kinds}}); err != nil {
 		return err
 	}
-	publication := strings.HasSuffix(slug, "/publications")
-	err = apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": metadata(name), "spec": M{"project": name, "destination": dest, "source": M{"repoURL": url, "targetRevision": "main", "path": ".", "plugin": M{"name": "qlab"}}, "syncPolicy": M{"automated": M{"selfHeal": true, "prune": publication, "allowEmpty": publication}, "syncOptions": []string{"ServerSideApply=true"}, "retry": M{"limit": 3}}}})
-	if err == nil && publication {
+	prune := strings.HasSuffix(slug, "/publications") || strings.HasSuffix(slug, "/network")
+	err = apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": metadata(name), "spec": M{"project": name, "destination": dest, "source": M{"repoURL": url, "targetRevision": "main", "path": ".", "plugin": M{"name": "qlab"}}, "syncPolicy": M{"automated": M{"selfHeal": true, "prune": prune, "allowEmpty": prune}, "syncOptions": []string{"ServerSideApply=true"}, "retry": M{"limit": 3}}}})
+	if err == nil && (prune || strings.HasSuffix(slug, "/deployments")) {
 		_, err = kube(nil, "-n", "argocd", "annotate", "applications.argoproj.io", name, "argocd.argoproj.io/refresh=hard", "--overwrite")
 	}
 	return err

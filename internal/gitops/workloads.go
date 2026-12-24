@@ -24,22 +24,20 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 	ns := "tenant-" + tenant
 	switch kind {
 	case "deployments":
-		var cfg struct {
-			Image    string
-			Port     int
-			Replicas *int
-		}
-		if decode(b, &cfg) != nil || cfg.Replicas == nil || *cfg.Replicas < 0 || *cfg.Replicas > 3 || cfg.Port < 1 || cfg.Port > 65535 || !imageRef.MatchString(cfg.Image) {
+		var cfg deploymentFile
+		if decode(b, &cfg) != nil || !cfg.validOwners() || cfg.Replicas == nil || *cfg.Replicas < 0 || *cfg.Replicas > 3 || cfg.Port < 1 || cfg.Port > 65535 || !imageRef.MatchString(cfg.Image) {
 			return nil, errors.New("expected registry/image:tag, port and replicas (0..3)")
 		}
 		app := "app-" + name
 		labels := M{"app": app}
 		sec := M{"allowPrivilegeEscalation": false, "capabilities": M{"drop": []string{"ALL"}}}
-		container := M{"name": "app", "image": cfg.Image, "ports": []M{{"containerPort": cfg.Port}}, "securityContext": sec, "resources": M{"requests": M{"cpu": "20m", "memory": "32Mi"}, "limits": M{"cpu": "500m", "memory": "256Mi"}}}
+		container := M{"name": "app", "image": cfg.Image, "ports": []M{{"containerPort": cfg.Port, "name": "http"}}, "securityContext": sec, "resources": M{"requests": M{"cpu": "20m", "memory": "32Mi"}, "limits": M{"cpu": "500m", "memory": "256Mi"}}}
 		pod := M{"automountServiceAccountToken": false, "enableServiceLinks": false, "securityContext": M{"runAsNonRoot": true, "runAsUser": 101, "seccompProfile": M{"type": "RuntimeDefault"}}, "containers": []M{container}}
 		deployment := object("apps/v1", "Deployment", ns, app, M{"replicas": *cfg.Replicas, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels}, "spec": pod}})
 		service := object("v1", "Service", ns, app, M{"selector": labels, "ports": []M{{"name": "http", "port": 80, "targetPort": cfg.Port}}})
 		return []M{deployment, service}, nil
+	case "network":
+		return network(domain, tenant, name, b)
 	case "publications":
 		return route(domain, tenant, name, b)
 	case "resources":
@@ -58,7 +56,7 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 // The bootstrap-managed Argo application determines both tenant and type.
 // Repository files are data only. Never run repository scripts or templates.
 func generateWorkloads(app string) error {
-	for kind, folder := range map[string]string{"deployments": "apps", "publications": "routes", "resources": "requests"} {
+	for kind, folder := range map[string]string{"deployments": "apps", "publications": "routes", "resources": "requests", "network": "."} {
 		prefix := "qlab-" + kind + "-"
 		if !strings.HasPrefix(app, prefix) {
 			continue
@@ -93,6 +91,9 @@ func generateWorkloads(app string) error {
 		}
 		var all []M
 		for _, f := range files {
+			if kind == "network" && (f.Name() == "README.md" || f.Name() == ".git") {
+				continue
+			}
 			if !f.Type().IsRegular() || !strings.HasSuffix(f.Name(), ".yaml") {
 				return fmt.Errorf("invalid input %s", f.Name())
 			}

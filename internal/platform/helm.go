@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -21,6 +22,23 @@ var archive []byte
 const operator = "cnpg"
 
 func ensureOperator(ctx context.Context, apply bool) (bool, error) {
+	return helmRelease(ctx, apply, operator, system, archive, map[string]any{"fullnameOverride": operator})
+}
+
+//go:embed cilium.tgz
+var ciliumChart []byte
+
+func Cilium(apply bool) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
+	defer cancel()
+	return helmRelease(ctx, apply, "cilium", "kube-system", ciliumChart, map[string]any{
+		"ipam":     map[string]any{"mode": "kubernetes"},
+		"operator": map[string]any{"replicas": 1},
+		"envoy":    map[string]any{"enabled": false},
+		"hubble":   map[string]any{"enabled": false},
+	})
+}
+func helmRelease(ctx context.Context, apply bool, operator, system string, archive []byte, values map[string]any) (bool, error) {
 	flags := genericclioptions.NewConfigFlags(false)
 	*flags.KubeConfig = kubeconfig
 	*flags.Namespace = system
@@ -41,17 +59,19 @@ func ensureOperator(ctx context.Context, apply bool) (bool, error) {
 		if rel.Chart.Metadata.Name != chart.Metadata.Name || rel.Chart.Metadata.Version != chart.Metadata.Version {
 			return false, fmt.Errorf("conflicting Helm release %s", operator)
 		}
-		if rel.Info.Status == release.StatusDeployed {
+		current, _ := json.Marshal(rel.Config)
+		desired, _ := json.Marshal(values)
+		if rel.Info.Status == release.StatusDeployed && (operator != "cilium" || bytes.Equal(current, desired)) {
 			return false, nil
 		}
-		if rel.Info.Status != release.StatusFailed {
+		if rel.Info.Status != release.StatusFailed && rel.Info.Status != release.StatusDeployed {
 			return false, fmt.Errorf("release %s is %s", operator, rel.Info.Status)
 		}
 	}
 	if !apply {
 		return true, nil
 	}
-	values := map[string]any{"fullnameOverride": operator}
+
 	if missing {
 		a := action.NewInstall(&cfg)
 		a.ReleaseName = operator
