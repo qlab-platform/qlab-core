@@ -17,3 +17,11 @@ shell:
 
 build:
 	CGO_ENABLED=0 GOOS=linux go build -o bootstrap ./cmd/bootstrap
+
+DOMAIN ?= qlab.test
+.PHONY: access
+access: build
+	test -s users.yaml
+	multipass transfer bootstrap "$(VM):bootstrap-access"
+	multipass transfer users.yaml "$(VM):users.yaml"
+	multipass exec "$(VM)" -- sudo ./bootstrap-access access "$(DOMAIN)" users.yaml

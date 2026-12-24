@@ -1,0 +1,25 @@
+# Test only. The backend is Authelia's health endpoint.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  namespace: qlab-auth
+  name: protected-health
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: qlab-auth-authelia@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+  - hosts: [apps.qlab.test]
+    secretName: ingress-tls
+  rules:
+  - host: apps.qlab.test
+    http:
+      paths:
+      - path: /api/health
+        pathType: Exact
+        backend:
+          service:
+            name: authelia
+            port: {number: 9091}

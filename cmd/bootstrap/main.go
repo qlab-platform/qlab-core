@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/qlab-platform/qlab-core/internal/access"
 	"github.com/qlab-platform/qlab-core/internal/base"
 	"github.com/qlab-platform/qlab-core/internal/components"
 )
@@ -20,8 +21,12 @@ func main() {
 }
 
 func run() error {
-	if (len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) || !valid(os.Args[1]) {
-		return errors.New("usage: bootstrap plan|apply|check [--config qlab.yaml]")
+	if len(os.Args) == 2 && os.Args[1] == "hash-password" {
+		return access.HashPassword()
+	}
+	accessMode := len(os.Args) == 4 && os.Args[1] == "access"
+	if !accessMode && ((len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) || !valid(os.Args[1])) {
+		return errors.New("usage: bootstrap plan|apply|check [--config qlab.yaml] or bootstrap access DOMAIN users.yaml")
 	}
 	action := os.Args[1]
 	if runtime.GOOS != "linux" || os.Geteuid() != 0 {
@@ -55,6 +60,12 @@ func run() error {
 	changes, err := base.Plan(root)
 	if err != nil {
 		return err
+	}
+	if accessMode {
+		if len(changes) != 0 {
+			return errors.New("apply base first")
+		}
+		return access.Apply(os.Args[2], os.Args[3])
 	}
 	for _, c := range changes {
 		fmt.Printf("%s /%s %04o\n", c.Action, c.Path, c.Mode)

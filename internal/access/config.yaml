@@ -1,0 +1,39 @@
+authentication_backend:
+  password_reset:
+    disable: true
+  file:
+    path: /users/users.yaml
+    watch: true
+access_control:
+  default_policy: deny
+  rules:
+    - domain: "apps.{{.Domain}}"
+      policy: one_factor
+session:
+  secret: {{.Session}}
+  cookies:
+    - domain: {{.Domain}}
+      authelia_url: https://auth.{{.Domain}}
+storage:
+  encryption_key: {{.Encryption}}
+  local:
+    path: /data/authelia.sqlite3
+notifier:
+  filesystem:
+    filename: /data/notifications.txt
+identity_providers:
+  oidc:
+    hmac_secret: {{.Hmac}}
+    jwks:
+      - key_id: qlab
+        algorithm: RS256
+        key: |
+{{.Key}}
+    clients:
+      - client_id: forgejo
+        client_name: Forgejo
+        client_secret: '{{.Digest}}'
+        authorization_policy: one_factor
+        redirect_uris: ["https://git.{{.Domain}}/user/oauth2/authelia/callback"]
+        scopes: [openid, email, profile, groups]
+        token_endpoint_auth_method: client_secret_basic

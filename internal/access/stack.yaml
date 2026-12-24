@@ -1,0 +1,152 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: forgejo-pg, namespace: qlab-git}
+spec:
+  instances: 1
+  storage: {storageClass: local-path, size: 2Gi}
+  bootstrap:
+    initdb: {database: forgejo, owner: forgejo}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: forgejo, namespace: qlab-git}
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 3Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: authelia, namespace: qlab-auth}
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: authelia, namespace: qlab-auth}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: authelia}}
+  template:
+    metadata:
+      labels: {app: authelia}
+      annotations: {qlab.io/config: "{{.Hash}}"}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {fsGroup: 1000}
+      containers:
+      - name: authelia
+        image: docker.io/authelia/authelia:4.39.28
+        securityContext: {runAsUser: 1000, runAsGroup: 1000}
+        readinessProbe:
+          httpGet: {path: /api/health, port: 9091}
+          periodSeconds: 4
+        volumeMounts:
+        - {name: config, mountPath: /config, readOnly: true}
+        - {name: users, mountPath: /users, readOnly: true}
+        - {name: data, mountPath: /data}
+      volumes:
+      - name: config
+        secret: {secretName: authelia-config}
+      - name: users
+        secret: {secretName: authelia-users}
+      - name: data
+        persistentVolumeClaim: {claimName: authelia}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: {name: authelia, namespace: qlab-auth}
+spec:
+  forwardAuth:
+    address: http://authelia.qlab-auth.svc.cluster.local:9091/api/authz/forward-auth
+    trustForwardHeader: false
+    authResponseHeaders: [Remote-User, Remote-Groups, Remote-Email, Remote-Name]
+---
+{{range .Routes}}
+apiVersion: v1
+kind: Service
+metadata: {name: {{.Name}}, namespace: {{.Namespace}}}
+spec:
+  selector: {app: {{.Name}}}
+  ports: [{name: http, port: {{.Port}}, targetPort: {{.Port}}}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{.Name}}
+  namespace: {{.Namespace}}
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+  - hosts: [{{.Host}}]
+    secretName: ingress-tls
+  rules:
+  - host: {{.Host}}
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service: {name: {{.Name}}, port: {number: {{.Port}}}}
+---
+{{end}}
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: forgejo, namespace: qlab-git}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: forgejo}}
+  template:
+    metadata:
+      labels: {app: forgejo}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostAliases:
+      - ip: "{{.Traefik}}"
+        hostnames: [auth.{{.Domain}}]
+      securityContext: {fsGroup: 1000, runAsUser: 1000, runAsGroup: 1000}
+      initContainers:
+      - name: wait-postgres
+        image: codeberg.org/forgejo/forgejo:17.0.5-rootless
+        command: [sh, -ec, "until nc -z -w 2 forgejo-pg-rw 5432; do sleep 2; done"]
+      containers:
+      - name: forgejo
+        image: codeberg.org/forgejo/forgejo:17.0.5-rootless
+        readinessProbe:
+          httpGet: {path: /api/healthz, port: 3000}
+          periodSeconds: 5
+        env:
+        - {name: SSL_CERT_FILE, value: /trust/ca.crt}
+        - {name: FORGEJO__server__ROOT_URL, value: "https://git.{{.Domain}}/"}
+        - {name: FORGEJO__server__DISABLE_SSH, value: "true"}
+        - {name: FORGEJO__security__INSTALL_LOCK, value: "true"}
+        - {name: FORGEJO__service__DISABLE_REGISTRATION, value: "false"}
+        - {name: FORGEJO__service__ALLOW_ONLY_EXTERNAL_REGISTRATION, value: "true"}
+        - {name: FORGEJO__service__REQUIRE_SIGNIN_VIEW, value: "true"}
+        - {name: FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION, value: "true"}
+        - {name: FORGEJO__oauth2_client__USERNAME, value: preferred_username}
+        - {name: FORGEJO__database__DB_TYPE, value: postgres}
+        - {name: FORGEJO__database__HOST, value: "forgejo-pg-rw:5432"}
+        - {name: FORGEJO__database__NAME, value: forgejo}
+        - {name: FORGEJO__database__USER, value: forgejo}
+        - name: FORGEJO__database__PASSWD
+          valueFrom: {secretKeyRef: {name: forgejo-pg-app, key: password}}
+        volumeMounts:
+        - {name: data, mountPath: /var/lib/gitea, subPath: data}
+        - {name: data, mountPath: /etc/gitea, subPath: config}
+        - {name: trust, mountPath: /trust, readOnly: true}
+        - {name: oauth, mountPath: /oauth, readOnly: true}
+      volumes:
+      - name: data
+        persistentVolumeClaim: {claimName: forgejo}
+      - name: trust
+        configMap: {name: auth-ca}
+      - name: oauth
+        secret: {secretName: forgejo-oidc}
