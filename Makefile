@@ -7,7 +7,7 @@ test:
 	go vet ./...
 
 multipass:
-	QLAB_KEEP="$(KEEP)" QLAB_VM="$(VM)" go test -timeout 25m -tags multipass -count=1 -v ./integration
+	QLAB_KEEP="$(KEEP)" QLAB_VM="$(VM)" go test -timeout 40m -tags multipass -count=1 -v ./integration
 
 multipass-keep: KEEP=1
 multipass-keep: multipass

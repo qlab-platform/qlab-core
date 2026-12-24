@@ -1,2 +1,2 @@
 k3s: true
-postgresql: false
+postgresql: true

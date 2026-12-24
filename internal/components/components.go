@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/qlab-platform/qlab-core/internal/platform"
 	"gopkg.in/yaml.v3"
 )
 
@@ -37,50 +38,59 @@ func decode(r io.Reader) (Config, error) {
 	if d.Decode(new(any)) != io.EOF {
 		return c, errors.New("expected a single YAML document")
 	}
+	if c.PostgreSQL && !c.K3s {
+		return c, errors.New("postgresql requires k3s")
+	}
 	return c, nil
 }
 
 type Component struct {
-	Name, Package, Unit string
-	ready               func() bool
-	setup               func() error
-}
-
-func installed(pkg string) bool {
-	b, err := exec.Command("dpkg-query", "-W", "-f=${db:Status-Status}", pkg).Output()
-	return err == nil && string(b) == "installed"
+	Name  string
+	apply func() error
 }
 
 func (cfg Config) Plan() ([]Component, error) {
-	if !cfg.K3s && !cfg.PostgreSQL {
+	if !cfg.K3s {
 		return nil, nil
 	}
 	if err := preflight(); err != nil {
 		return nil, err
 	}
-	var list, pending []Component
-	if cfg.K3s {
-		if err := validateK3s(); err != nil {
-			return nil, err
-		}
-		list = append(list, Component{"k3s", "", "k3s.service", nodeReady, waitReady})
+	if err := validateK3s(); err != nil {
+		return nil, err
+	}
+	var pending []Component
+	ready := exec.Command("systemctl", "is-enabled", "--quiet", "k3s.service").Run() == nil && exec.Command("systemctl", "is-active", "--quiet", "k3s.service").Run() == nil && nodeReady()
+	if !ready {
+		pending = append(pending, Component{"k3s", func() error {
+			if err := installK3s(); err != nil {
+				return err
+			}
+			if err := run("systemctl", "enable", "--now", "k3s.service"); err != nil {
+				return err
+			}
+			return waitReady()
+		}})
 	}
 	if cfg.PostgreSQL {
-		list = append(list, Component{"postgresql", "postgresql-16", "postgresql@16-main.service", databaseReady, setupDatabase})
-	}
-	for _, c := range list {
-		if (c.Package != "" && !installed(c.Package)) || exec.Command("systemctl", "is-enabled", "--quiet", c.Unit).Run() != nil || exec.Command("systemctl", "is-active", "--quiet", c.Unit).Run() != nil || !c.ready() {
-			pending = append(pending, c)
+		needed := true
+		if ready {
+			var err error
+			needed, err = platform.Reconcile(false)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if needed {
+			pending = append(pending, Component{"namespaces, cloudnativepg, secret, postgres", func() error { _, err := platform.Reconcile(true); return err }})
 		}
 	}
 	return pending, nil
 }
 
 func preflight() error {
-	for _, tool := range []string{"apt-get", "systemctl", "dpkg-query", "runuser"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			return err
-		}
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return err
 	}
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs("/var", &fs); err != nil {
@@ -102,7 +112,7 @@ func preflight() error {
 
 func run(name string, args ...string) error {
 	cmd := exec.Command(name, args...)
-	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
+
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
@@ -111,33 +121,9 @@ func run(name string, args ...string) error {
 }
 
 func Apply(pending []Component) error {
-	var packages []string
 	for _, c := range pending {
-		if c.Package != "" && !installed(c.Package) {
-			packages = append(packages, c.Package)
-		}
-	}
-	if len(packages) > 0 {
-		if err := run("apt-get", "-o", "Acquire::Retries=2", "update"); err != nil {
-			return err
-		}
-		if err := run("apt-get", append([]string{"-o", "DPkg::Lock::Timeout=120", "install", "--no-remove", "-y"}, packages...)...); err != nil {
-			return err
-		}
-	}
-	for _, c := range pending {
-		if c.Name == "k3s" {
-			if err := installK3s(); err != nil {
-				return err
-			}
-		}
-		if err := run("systemctl", "enable", "--now", c.Unit); err != nil {
-			return err
-		}
-		if c.setup != nil {
-			if err := c.setup(); err != nil {
-				return err
-			}
+		if err := c.apply(); err != nil {
+			return fmt.Errorf("%s: %w", c.Name, err)
 		}
 	}
 	return nil

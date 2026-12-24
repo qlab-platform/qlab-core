@@ -53,13 +53,64 @@ func TestBootstrap(t *testing.T) {
 			t.Fatal(out)
 		}
 	}
-	expect("plan", 5)
-	expect("apply", 5)
+	expect("plan", 6)
+	expect("apply", 6)
+	snapshot := func() string {
+		return guest("sudo", "sh", "-ec", `
+ k3s kubectl -n qlab-infra get pvc qlab-pg-1 -o jsonpath='{.metadata.uid}:{.spec.volumeName}:{.status.phase}'
+ k3s kubectl -n qlab-infra get secret qlab-pg-app -o jsonpath='{.metadata.uid}:{.metadata.resourceVersion}'
+ k3s kubectl -n qlab-system get secret -l owner=helm,name=cnpg -o name
+ `)
+	}
+	initial := snapshot()
+	if !strings.Contains(initial, "Bound") || !strings.Contains(initial, "cnpg.v1") {
+		t.Fatalf("unexpected state %s", initial)
+	}
+	sql := func(query string) string {
+		return strings.TrimSpace(guest("sudo", "sh", "-ec", `
+ k3s kubectl -n qlab-infra get secret qlab-pg-app -o jsonpath='{.data.password}' | base64 -d |
+ k3s kubectl -n qlab-infra exec -i qlab-pg-1 -c postgres -- sh -ec 'export PGPASSWORD="$(cat)"; exec psql -XwAt -v ON_ERROR_STOP=1 -h qlab-pg-rw -U qlab -d qlab -c "$1"' sh "$1"
+ `, "sh", query))
+	}
+	token := fmt.Sprint(time.Now().UnixNano())
+	sql("CREATE TABLE bootstrap_probe (id bigint PRIMARY KEY); INSERT INTO bootstrap_probe VALUES (" + token + ");")
+	verify := func() {
+		if snapshot() != initial {
+			t.Fatal("PVC, Secret or Helm release changed")
+		}
+		if sql("SELECT id FROM bootstrap_probe;") != token {
+			t.Fatal("missing probe row")
+		}
+	}
 	expect("apply", 0)
+	verify()
 	guest("sudo", "chmod", "0777", "/var/lib/qlab")
 	expect("apply", 1)
-	guest("sudo", "k3s", "kubectl", "get", "nodes")
 	guest("sudo", "systemctl", "stop", "k3s.service")
-	expect("apply", 1)
+	expect("apply", 2)
 	expect("check", 0)
+	verify()
+	boot := guest("cat", "/proc/sys/kernel/random/boot_id")
+	// A cold boot avoids racing the previous sshd during multipass restart.
+	mp("stop", vm)
+	mp("start", vm)
+	if guest("cat", "/proc/sys/kernel/random/boot_id") == boot {
+		t.Fatal("VM did not reboot")
+	}
+	// Wait for recovery without running the installer.
+	guest("sudo", "sh", "-ec", `
+ for i in $(seq 1 100); do
+ if [ "$(k3s kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.bootID}' 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id)" ] && k3s kubectl -n qlab-infra exec qlab-pg-1 -c postgres -- pg_isready -d qlab >/dev/null 2>&1; then break; fi
+ if [ "$i" = 100 ]; then echo "database did not recover"; exit 1; fi
+ sleep 3
+ done
+ k3s kubectl -n qlab-infra wait --for=condition=Ready pod/qlab-pg-1 --timeout=300s
+ k3s kubectl -n qlab-system rollout status deployment/cnpg --timeout=300s
+ k3s kubectl -n qlab-infra wait --for=condition=Ready cluster.postgresql.cnpg.io/qlab-pg --timeout=300s
+ `)
+	verify()
+	expect("check", 0)
+	expect("apply", 0)
+	verify()
+	t.Log("reboot verified: row, PVC, Secret and Helm revision preserved")
 }
