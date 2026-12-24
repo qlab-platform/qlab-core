@@ -17,7 +17,7 @@ func object(api, kind, namespace, name string, spec M) M {
 	return M{"apiVersion": api, "kind": kind, "metadata": M{"name": name, "namespace": namespace}, "spec": spec}
 }
 
-func resources(tenant, kind, name string, b []byte) ([]M, error) {
+func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 	if !label.MatchString(tenant) || !label.MatchString(name) {
 		return nil, errors.New("invalid name")
 	}
@@ -41,15 +41,7 @@ func resources(tenant, kind, name string, b []byte) ([]M, error) {
 		service := object("v1", "Service", ns, app, M{"selector": labels, "ports": []M{{"name": "http", "port": 80, "targetPort": cfg.Port}}})
 		return []M{deployment, service}, nil
 	case "publications":
-		var cfg struct{ Application string }
-		if decode(b, &cfg) != nil || !label.MatchString(cfg.Application) {
-			return nil, errors.New("invalid application")
-		}
-		path := M{"path": "/", "pathType": "Prefix", "backend": M{"service": M{"name": "app-" + cfg.Application, "port": M{"number": 80}}}}
-		rule := M{"host": name + "." + tenant + ".apps.test", "http": M{"paths": []M{path}}}
-		ing := object("networking.k8s.io/v1", "Ingress", ns, "route-"+name, M{"ingressClassName": "traefik", "rules": []M{rule}})
-		ing["metadata"].(M)["annotations"] = M{"traefik.ingress.kubernetes.io/router.entrypoints": "web"}
-		return []M{ing}, nil
+		return route(domain, tenant, name, b)
 	case "resources":
 		var cfg struct {
 			Size int `yaml:"storageGi"`
@@ -78,6 +70,10 @@ func generateWorkloads(app string) error {
 		if kind == "resources" {
 			folder += "/" + tenant
 		}
+		domain, err := os.ReadFile("/seed/domain")
+		if err != nil {
+			return err
+		}
 		root, err := os.OpenRoot(".")
 		if err != nil {
 			return err
@@ -104,7 +100,7 @@ func generateWorkloads(app string) error {
 			if err != nil {
 				return err
 			}
-			items, err := resources(tenant, kind, strings.TrimSuffix(f.Name(), ".yaml"), b)
+			items, err := resources(string(domain), tenant, kind, strings.TrimSuffix(f.Name(), ".yaml"), b)
 			if err != nil {
 				return fmt.Errorf("%s: %w", f.Name(), err)
 			}

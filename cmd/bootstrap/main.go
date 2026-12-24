@@ -22,6 +22,9 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) == 3 && os.Args[1] == "publication-auth" {
+		return gitops.Serve(os.Args[2])
+	}
 	if len(os.Args) == 2 && os.Args[1] == "generate-gitops" {
 		return gitops.Generate()
 	}

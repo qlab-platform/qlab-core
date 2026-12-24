@@ -9,6 +9,8 @@ access_control:
   rules:
     - domain: "apps.{{.Domain}}"
       policy: one_factor
+    - domain_regex: '^[a-z0-9-]+[.][a-z0-9-]+[.]apps[.]{{.DomainRegex}}$'
+      policy: one_factor
 session:
   secret: {{.Session}}
   cookies:

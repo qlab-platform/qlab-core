@@ -34,7 +34,7 @@ func TestTenant(t *testing.T) {
 		{"resources", "storageGi: 30", 0},
 		{"resources", "storageGi: 1\nnamespace: qlab-system", 0},
 	} {
-		out, err := resources("acme", c.kind, "catalog", []byte(c.input))
+		out, err := resources("qlab.test", "acme", c.kind, "catalog", []byte(c.input))
 		if len(out) != c.want || (err == nil) != (c.want > 0) {
 			t.Error(c.kind, err)
 		}

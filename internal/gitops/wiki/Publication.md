@@ -1,17 +1,47 @@
-# Опубликовать приложение
+# Как опубликовать приложение
 
-Сначала [создайте Deployment hello](Deployment). Затем в [acme/publications](/acme/publications) добавьте файл `routes/shop.yaml`.
+Сначала [создайте Deployment hello](Deployment). В [acme/publications](/acme/publications) создайте `routes/shop.yaml` или измените существующий файл через Pull Request.
 
 ```yaml
 application: hello
+visibility: private
 ```
 
-После слияния в main Traefik направит запросы с `shop.acme.apps.test` на сервис `app-hello` в namespace Acme. Имя хоста выводится из пути. Указать чужой домен или другой namespace нельзя.
+После слияния в main Argo CD настроит Traefik. При базовом домене `qlab.test` адрес будет [https://shop.acme.apps.qlab.test](https://shop.acme.apps.qlab.test). Имя файла задаёт первую часть адреса. Тенант определяется по репозиторию, а базовый домен берётся из установки QLab. Маршрут ведёт к Service `app-hello` в namespace `tenant-acme`.
 
-Лабораторный маршрут открыт по HTTP без авторизации. Не передавайте по нему секреты. Для проверки с Mac замените IP адресом своей VM из `multipass list`.
+| visibility | Доступ |
+| --- | --- |
+| public | Без входа в QLab. Собственная авторизация приложения может остаться. |
+| internal | Любой вошедший пользователь Authelia, включая другие тенанты. |
+| private | Только пользователь с группой acme в Authelia. Глобальный администратор без этой группы тоже получает 403. Это режим по умолчанию. |
+| none | Ingress удаляется. Service и приложение остаются внутри кластера. |
+
+Для отключения достаточно заменить содержимое файла следующим блоком или удалить файл через PR.
+
+```yaml
+visibility: none
+```
+
+Дождитесь Synced в Argo CD. Ошибка в YAML может оставить действующим предыдущее правило. Перед отключением чувствительного сервиса проверьте, что маршрут действительно исчез.
+
+## Проверка с Mac
+
+Для локального стенда укажите IP из `multipass list`. Пример для VM qlab-full
 
 ```sh
-curl --resolve shop.acme.apps.test:80:192.168.252.13 http://shop.acme.apps.test/
+multipass exec qlab-full -- sudo cat /etc/qlab/apps-ca.crt > apps-ca.crt
+curl --cacert apps-ca.crt --resolve shop.acme.apps.qlab.test:443:192.168.252.13 -i https://shop.acme.apps.qlab.test/
 ```
 
-HTTP 404 обычно означает, что правило ещё не применилось. При 503 проверьте наличие готовых реплик приложения и имя сервиса.
+Для nginx в public ожидается 200. В internal и private браузер без сессии будет направлен на вход. Для none ожидается отсутствие Ingress. HTTP 503 может означать, что приложение ещё не готово.
+
+Инструкции для оператора
+
+```sh
+sudo k3s kubectl -n argocd get app qlab-publications-acme
+sudo k3s kubectl -n tenant-acme get ingress
+```
+
+Для браузера нужны DNS и доверие к обоим лабораторным центрам сертификации (access-ca.crt и apps-ca.crt). Для интернета потребуется публичный DNS, доступный порт 443 и доверенный сертификат. Само переключение в public не открывает локальную VM в интернете.
+
+Публикации работают по HTTPS. Traefik проверяет сессию до передачи запроса. Для защиты общей сессии QLab в этой версии приложения не получают Cookie, а браузер не получает Set-Cookie от приложений. Учитывайте это для приложений с собственными сессиями.

@@ -15,6 +15,7 @@ import (
 	"math/big"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"text/template"
 	"time"
@@ -42,6 +43,8 @@ type state struct {
 }
 
 const stateFile = "/etc/qlab/access.json"
+
+func (s state) DomainRegex() string { return regexp.QuoteMeta(s.Domain) }
 
 func private(k *rsa.PrivateKey) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)})

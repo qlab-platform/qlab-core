@@ -45,7 +45,7 @@ func installCore(url string, admin User) error {
 	if err != nil {
 		return err
 	}
-	if err = secret("qlab-admin", map[string][]byte{"admin.yaml": seed}, nil); err != nil {
+	if err = secret("qlab-admin", map[string][]byte{"admin.yaml": seed, "domain": []byte(strings.TrimPrefix(url, "https://git."))}, nil); err != nil {
 		return err
 	}
 	if err = apply(M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": metadata("qlab-plugin"), "data": M{"plugin.yaml": `apiVersion: argoproj.io/v1alpha1
@@ -84,6 +84,9 @@ spec:
 		return err
 	}
 	if err = os.Chmod(target, 0755); err != nil {
+		return err
+	}
+	if err = gate(strings.TrimPrefix(host, "git."), sum); err != nil {
 		return err
 	}
 	z, err := gzip.NewReader(bytes.NewReader(core))
@@ -166,7 +169,12 @@ func app(a api, slug, ns, name string, kinds []M) error {
 	if err = apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "AppProject", "metadata": metadata(name), "spec": M{"sourceRepos": []string{url}, "destinations": []M{dest}, "namespaceResourceWhitelist": kinds}}); err != nil {
 		return err
 	}
-	return apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": metadata(name), "spec": M{"project": name, "destination": dest, "source": M{"repoURL": url, "targetRevision": "main", "path": ".", "plugin": M{"name": "qlab"}}, "syncPolicy": M{"automated": M{"selfHeal": true, "prune": false}, "syncOptions": []string{"ServerSideApply=true"}, "retry": M{"limit": 3}}}})
+	publication := strings.HasSuffix(slug, "/publications")
+	err = apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": metadata(name), "spec": M{"project": name, "destination": dest, "source": M{"repoURL": url, "targetRevision": "main", "path": ".", "plugin": M{"name": "qlab"}}, "syncPolicy": M{"automated": M{"selfHeal": true, "prune": publication, "allowEmpty": publication}, "syncOptions": []string{"ServerSideApply=true"}, "retry": M{"limit": 3}}}})
+	if err == nil && publication {
+		_, err = kube(nil, "-n", "argocd", "annotate", "applications.argoproj.io", name, "argocd.argoproj.io/refresh=hard", "--overwrite")
+	}
+	return err
 }
 func waitSync(name string) error {
 	for end := time.Now().Add(4 * time.Minute); time.Now().Before(end); time.Sleep(4 * time.Second) {
