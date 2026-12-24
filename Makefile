@@ -42,3 +42,7 @@ gitops: build
 .PHONY: multipass-network
 multipass-network:
 	QLAB_VM="$(VM)" go test -timeout 6m -tags multipass -count=1 -v -run '^TestCiliumEgress$$' ./internal/gitops
+
+.PHONY: multipass-budget
+multipass-budget:
+	QLAB_VM="$(VM)" go test -timeout 10m -tags multipass -count=1 -v -run '^TestBudgetMultipass$$' ./internal/gitops

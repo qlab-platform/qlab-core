@@ -28,10 +28,14 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 		if decode(b, &cfg) != nil || !cfg.validOwners() || cfg.Replicas == nil || *cfg.Replicas < 0 || *cfg.Replicas > 3 || cfg.Port < 1 || cfg.Port > 65535 || !imageRef.MatchString(cfg.Image) {
 			return nil, errors.New("expected registry/image:tag, port and replicas (0..3)")
 		}
+		res, err := cfg.Resources.manifest(false)
+		if err != nil {
+			return nil, err
+		}
 		app := "app-" + name
 		labels := M{"app": app}
 		sec := M{"allowPrivilegeEscalation": false, "capabilities": M{"drop": []string{"ALL"}}}
-		container := M{"name": "app", "image": cfg.Image, "ports": []M{{"containerPort": cfg.Port, "name": "http"}}, "securityContext": sec, "resources": M{"requests": M{"cpu": "20m", "memory": "32Mi"}, "limits": M{"cpu": "500m", "memory": "256Mi"}}}
+		container := M{"name": "app", "image": cfg.Image, "ports": []M{{"containerPort": cfg.Port, "name": "http"}}, "securityContext": sec, "resources": res}
 		pod := M{"automountServiceAccountToken": false, "enableServiceLinks": false, "securityContext": M{"runAsNonRoot": true, "runAsUser": 101, "seccompProfile": M{"type": "RuntimeDefault"}}, "containers": []M{container}}
 		deployment := object("apps/v1", "Deployment", ns, app, M{"replicas": *cfg.Replicas, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels}, "spec": pod}})
 		service := object("v1", "Service", ns, app, M{"selector": labels, "ports": []M{{"name": "http", "port": 80, "targetPort": cfg.Port}}})
@@ -42,12 +46,17 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 		return route(domain, tenant, name, b)
 	case "resources":
 		var cfg struct {
-			Size int `yaml:"storageGi"`
+			Size      int `yaml:"storageGi"`
+			Resources workloadResources
 		}
 		if decode(b, &cfg) != nil || cfg.Size < 1 || cfg.Size > 10 {
 			return nil, errors.New("storageGi must be 1..10")
 		}
-		db := object("postgresql.cnpg.io/v1", "Cluster", ns, "db-"+name, M{"instances": 1, "storage": M{"storageClass": "local-path", "size": fmt.Sprint(cfg.Size) + "Gi"}, "bootstrap": M{"initdb": M{"owner": "app", "database": "app"}}})
+		res, err := cfg.Resources.manifest(true)
+		if err != nil {
+			return nil, err
+		}
+		db := object("postgresql.cnpg.io/v1", "Cluster", ns, "db-"+name, M{"instances": 1, "resources": res, "storage": M{"storageClass": "local-path", "size": fmt.Sprint(cfg.Size) + "Gi"}, "bootstrap": M{"initdb": M{"owner": "app", "database": "app"}}})
 		return []M{db}, nil
 	}
 	return nil, errors.New("unknown resource type")
@@ -77,19 +86,25 @@ func generateWorkloads(app string) error {
 			return err
 		}
 		defer root.Close()
-		d, err := root.Open(folder)
-		if os.IsNotExist(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		files, err := d.ReadDir(-1)
-		if err != nil {
-			return err
-		}
 		var all []M
+		if kind == "resources" {
+			q, err := readBudget(root, tenant)
+			if err != nil {
+				return fmt.Errorf("budget %s: %w", tenant, err)
+			}
+			all = append(all, q)
+		}
+		var files []os.DirEntry
+		d, err := root.Open(folder)
+		if err == nil {
+			defer d.Close()
+			files, err = d.ReadDir(-1)
+			if err != nil {
+				return err
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
 		for _, f := range files {
 			if kind == "network" && (f.Name() == "README.md" || f.Name() == ".git") {
 				continue

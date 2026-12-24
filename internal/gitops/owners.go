@@ -14,10 +14,11 @@ import (
 
 type owners struct{ Users []string }
 type deploymentFile struct {
-	Image    string
-	Port     int
-	Replicas *int
-	Owners   owners
+	Image     string
+	Port      int
+	Replicas  *int
+	Owners    owners
+	Resources workloadResources
 }
 
 func (d deploymentFile) validOwners() bool {

@@ -42,13 +42,17 @@ func configureTenant(a api, name string) error {
 	if err := apply(object("v1", "ResourceQuota", ns, "sandbox", quota)); err != nil {
 		return err
 	}
+	// Give operator-generated init containers defaults before quota admission.
+	if err := apply(defaultLimits(ns)); err != nil {
+		return err
+	}
 	for _, kind := range []string{"resources", "deployments", "publications", "network"} {
 		slug := name + "/" + kind
 		var kinds []M
 		switch kind {
 		case "resources":
 			slug = "qlab/resources"
-			kinds = []M{{"group": "postgresql.cnpg.io", "kind": "Cluster"}}
+			kinds = []M{{"group": "postgresql.cnpg.io", "kind": "Cluster"}, {"group": "", "kind": "ResourceQuota"}}
 		case "deployments":
 			kinds = []M{{"group": "apps", "kind": "Deployment"}, {"group": "", "kind": "Service"}}
 		case "network":
@@ -58,6 +62,11 @@ func configureTenant(a api, name string) error {
 		}
 		if err := app(a, slug, ns, "qlab-"+kind+"-"+name, kinds); err != nil {
 			return err
+		}
+		if kind == "resources" {
+			if _, err := kube(nil, "-n", ns, "wait", "--for=create", "resourcequota/compute", "--timeout=2m"); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

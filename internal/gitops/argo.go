@@ -173,7 +173,7 @@ func app(a api, slug, ns, name string, kinds []M) error {
 	}
 	prune := strings.HasSuffix(slug, "/publications") || strings.HasSuffix(slug, "/network")
 	err = apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": metadata(name), "spec": M{"project": name, "destination": dest, "source": M{"repoURL": url, "targetRevision": "main", "path": ".", "plugin": M{"name": "qlab"}}, "syncPolicy": M{"automated": M{"selfHeal": true, "prune": prune, "allowEmpty": prune}, "syncOptions": []string{"ServerSideApply=true"}, "retry": M{"limit": 3}}}})
-	if err == nil && (prune || strings.HasSuffix(slug, "/deployments")) {
+	if err == nil && (prune || strings.HasSuffix(slug, "/deployments") || slug == "qlab/resources") {
 		_, err = kube(nil, "-n", "argocd", "annotate", "applications.argoproj.io", name, "argocd.argoproj.io/refresh=hard", "--overwrite")
 	}
 	return err
