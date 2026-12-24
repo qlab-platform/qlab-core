@@ -37,6 +37,29 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext: {fsGroup: 1000}
+      # Kubernetes swaps the Secret symlink. Write to a stable watched inode.
+      initContainers:
+      - name: user-directory
+        restartPolicy: Always
+        image: docker.io/authelia/authelia:4.39.28
+        securityContext: {runAsUser: 1000, runAsGroup: 1000}
+        command: [sh, -ec]
+        args:
+        - |
+          umask 077
+          while true; do
+            if ! cmp -s /source/users.yaml /users/users.yaml; then
+              cp /source/users.yaml /users/users.yaml
+            fi
+            sleep 3
+          done
+        startupProbe:
+          exec:
+            command: [sh, -c, "test -s /users/users.yaml"]
+          periodSeconds: 2
+        volumeMounts:
+        - {name: source, mountPath: /source, readOnly: true}
+        - {name: users, mountPath: /users}
       containers:
       - name: authelia
         image: docker.io/authelia/authelia:4.39.28
@@ -52,6 +75,8 @@ spec:
       - name: config
         secret: {secretName: authelia-config}
       - name: users
+        emptyDir: {medium: Memory}
+      - name: source
         secret: {secretName: authelia-users}
       - name: data
         persistentVolumeClaim: {claimName: authelia}

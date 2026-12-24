@@ -33,3 +33,8 @@ install: build
 
 multipass-install:
 	QLAB_FULL=1 QLAB_KEEP="$(KEEP)" QLAB_VM="$(VM)" go test -timeout 50m -tags multipass -count=1 -v ./integration
+
+.PHONY: gitops
+gitops: build
+	multipass transfer bootstrap "$(VM):bootstrap"
+	multipass exec "$(VM)" -- sudo ./bootstrap gitops

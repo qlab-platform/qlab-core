@@ -1,0 +1,112 @@
+package gitops
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+)
+
+func configureTenant(a api, name string) error {
+	ns := "tenant-" + name
+	if err := apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns}}); err != nil {
+		return err
+	}
+	// Do not let a tenant's applications reach other namespaces or the host.
+	same := M{"podSelector": M{}}
+	peer := func(namespace string) M {
+		return M{"namespaceSelector": M{"matchLabels": M{"kubernetes.io/metadata.name": namespace}}}
+	}
+	dns := peer("kube-system")
+	dns["podSelector"] = M{"matchLabels": M{"k8s-app": "kube-dns"}}
+	traefik := peer("kube-system")
+	traefik["podSelector"] = M{"matchLabels": M{"app.kubernetes.io/name": "traefik"}}
+	pods := M{"matchExpressions": []M{{"key": "app", "operator": "Exists"}}}
+	pol := M{"podSelector": pods, "policyTypes": []string{"Ingress", "Egress"}, "ingress": []M{{"from": []M{same, traefik}}}, "egress": []M{{"to": []M{same}}, {"to": []M{dns}, "ports": []M{{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}}}}}
+	if err := apply(object("networking.k8s.io/v1", "NetworkPolicy", ns, "apps", pol)); err != nil {
+		return err
+	}
+	quota := M{"hard": M{"count/deployments.apps": "8", "count/ingresses.networking.k8s.io": "12", "count/clusters.postgresql.cnpg.io": "3", "requests.storage": "12Gi", "pods": "25"}}
+	if err := apply(object("v1", "ResourceQuota", ns, "sandbox", quota)); err != nil {
+		return err
+	}
+	for _, kind := range []string{"resources", "deployments", "publications"} {
+		slug := name + "/" + kind
+		var kinds []M
+		switch kind {
+		case "resources":
+			slug = "qlab/resources"
+			kinds = []M{{"group": "postgresql.cnpg.io", "kind": "Cluster"}}
+		case "deployments":
+			kinds = []M{{"group": "apps", "kind": "Deployment"}, {"group": "", "kind": "Service"}}
+		case "publications":
+			kinds = []M{{"group": "networking.k8s.io", "kind": "Ingress"}}
+		}
+		if err := app(a, slug, ns, "qlab-"+kind+"-"+name, kinds); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func tenants(a api, extra string) ([]string, error) {
+	path := dir + "/tenants"
+	raw, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	names := strings.Fields(string(raw))
+	if len(names) == 0 {
+		names = []string{"acme"}
+	}
+	if extra != "" {
+		if !label.MatchString(extra) || extra == "qlab" || extra == "administrators" || extra == "forgejo-admins" {
+			return nil, errors.New("invalid or reserved tenant name")
+		}
+		exists := false
+		for _, n := range names {
+			if n == extra {
+				exists = true
+			}
+		}
+		if !exists {
+			if err := a.call("GET", "/orgs/"+extra, nil, nil); err != notFound {
+				return nil, errors.New("cannot adopt existing organization")
+			}
+			names = append(names, extra)
+		}
+	}
+	sort.Strings(names)
+	if err = save(path, []byte(strings.Join(names, " ")+"\n")); err != nil {
+		return nil, err
+	}
+	mapping := M{"administrators": M{"qlab": []string{"administrators"}}}
+	root := M{}
+	for _, name := range names {
+		if _, err = a.org(name, "members", []string{"deployments", "publications"}); err != nil {
+			return nil, err
+		}
+		for _, repo := range []string{"deployments", "publications"} {
+			if err = a.protect(name+"/"+repo, "members"); err != nil {
+				return nil, err
+			}
+		}
+		mapping[name] = M{name: []string{"members"}}
+		root[name] = []string{"members"}
+	}
+	mapping["forgejo-admins"] = root
+	b, err := json.Marshal(mapping)
+	if err != nil {
+		return nil, err
+	}
+	_, err = kube(nil, "-n", "qlab-git", "exec", "deploy/forgejo", "-c", "forgejo", "--", "sh", "-ec", `
+ id=$(forgejo admin auth list | awk '$2=="authelia" {print $1}')
+ test -n "$id"
+ forgejo admin auth update-oauth --id "$id" --group-team-map "$1" --group-team-map-removal`, "sh", string(b))
+	if err != nil {
+		return nil, fmt.Errorf("OIDC teams: %w", err)
+	}
+	return names, nil
+}

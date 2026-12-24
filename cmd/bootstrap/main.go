@@ -11,6 +11,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/access"
 	"github.com/qlab-platform/qlab-core/internal/base"
 	"github.com/qlab-platform/qlab-core/internal/components"
+	"github.com/qlab-platform/qlab-core/internal/gitops"
 )
 
 func main() {
@@ -21,6 +22,9 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) == 2 && os.Args[1] == "generate-gitops" {
+		return gitops.Generate()
+	}
 	if len(os.Args) == 2 && os.Args[1] == "hash-password" {
 		return access.HashPassword()
 	}
@@ -42,6 +46,7 @@ func run() error {
 		if len(os.Args) == 4 {
 			path = os.Args[3]
 		}
+	} else if (action == "gitops" && len(os.Args) == 2) || (action == "tenant" && len(os.Args) == 3) {
 	} else if !valid(action) || (len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) {
 		return errors.New(usage)
 	}
@@ -76,6 +81,12 @@ func run() error {
 	changes, err := base.Plan(root)
 	if err != nil {
 		return err
+	}
+	if action == "gitops" {
+		return gitops.Install("")
+	}
+	if action == "tenant" {
+		return gitops.Install(os.Args[2])
 	}
 	if accessMode {
 		if len(changes) != 0 {
@@ -123,7 +134,10 @@ func run() error {
 		}
 	}
 	if install {
-		return access.Apply(domain, path)
+		if err = access.Apply(domain, path); err != nil {
+			return err
+		}
+		return gitops.Install("")
 	}
 	fmt.Printf("changes=%d\n", count)
 	if action == "check" && count > 0 {
@@ -134,4 +148,4 @@ func run() error {
 
 func valid(s string) bool { return s == "plan" || s == "apply" || s == "check" }
 
-const usage = "usage: bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password"
+const usage = "usage: bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | tenant NAME"

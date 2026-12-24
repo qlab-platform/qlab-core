@@ -229,6 +229,10 @@ func Apply(domain, path string) error {
 	if err != nil {
 		return err
 	}
+	_, managedErr := os.Stat("/etc/qlab/gitops/enabled")
+	if managedErr == nil && path != "" {
+		return errors.New("users managed by Argo CD: edit qlab/users in Forgejo")
+	}
 	users, err = s.userDatabase(users)
 	if err != nil {
 		return err
@@ -251,8 +255,12 @@ func Apply(domain, path string) error {
 	if err = object("Secret", "authelia-config", "qlab-auth", map[string][]byte{"configuration.yml": conf}, "Opaque"); err != nil {
 		return err
 	}
-	if err = object("Secret", "authelia-users", "qlab-auth", map[string][]byte{"users.yaml": users}, "Opaque"); err != nil {
-		return err
+	if managedErr != nil {
+		if err = object("Secret", "authelia-users", "qlab-auth", map[string][]byte{"users.yaml": users}, "Opaque"); err != nil {
+			return err
+		}
+	} else {
+		users = nil
 	}
 	if err = object("Secret", "forgejo-oidc", "qlab-git", map[string][]byte{"client": []byte(s.Client)}, "Opaque"); err != nil {
 		return err
