@@ -8,6 +8,7 @@
 | Запросить PostgreSQL | [Создать заявку](Resources) | Администратор QLab |
 | Опубликовать образ | [Registry и Forgejo Actions](Registry) | Участник с правом записи |
 | Выдать локальные роли | [Доступ](Access) | Администратор тенанта |
+| Изменить ENV и секреты | [Редактор и GitOps](Environments) | envs |
 | Запустить приложение | [Первый Deployment](Deployment) | deployments |
 | Подключить домен | [Создать маршрут](Publication) | publications |
 | Разрешить соединение | [Сеть приложений](Network) | network |

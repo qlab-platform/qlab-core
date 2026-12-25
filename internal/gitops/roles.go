@@ -86,7 +86,7 @@ func (a api) authorize(tenant, kind, user string) error {
 		if d.active(user, tenant+"-admins") {
 			return nil
 		}
-	} else if d.active(user, tenant) && slices.Contains(tenantRepos, kind) {
+	} else if d.active(user, tenant) && (kind == "envs" || slices.Contains(tenantRepos, kind)) {
 		raw, err := a.mainUsers(tenant + "/access")
 		if err != nil {
 			return err

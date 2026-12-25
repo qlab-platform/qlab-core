@@ -103,3 +103,81 @@ func TestAccessReview(t *testing.T) {
 		})
 	}
 }
+
+func TestEnvironmentPermissions(t *testing.T) {
+	for _, role := range []string{"envs", "deployments", "network"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			out := json.NewEncoder(w)
+			switch r.URL.Path {
+			case "/api/v1/users/administrator":
+				out.Encode(M{"login": "administrator"})
+			case "/api/v1/repos/qlab/users/contents/users.yaml":
+				out.Encode(M{"type": "file", "content": []byte("users: {}")})
+			case "/api/v1/repos/acme/access/contents/users.yaml":
+				out.Encode(M{"type": "file", "content": []byte("users: {administrator: {roles: [" + role + "]}}")})
+			default:
+				t.Error(r.URL)
+				http.NotFound(w, r)
+			}
+		}))
+		a := api{url: srv.URL, client: srv.Client()}
+		if (a.authorize("acme", "envs", "administrator") == nil) != (role == "envs") {
+			t.Error(role)
+		}
+		srv.Close()
+	}
+}
+
+func TestWebRejectsForgedIdentity(t *testing.T) {
+	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Remote-User") != "" {
+			t.Error("forwarded untrusted identity")
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer auth.Close()
+	s := envServer{host: "envs.self.qlab.test", auth: auth.URL}
+	for _, same := range []bool{false, true} {
+		r := httptest.NewRequest("POST", "https://"+s.host+"/api", strings.NewReader("{}"))
+		r.Header.Set("Remote-User", "administrator")
+		r.Header.Set("Content-Type", "application/json")
+		want := 403
+		if same {
+			r.Header.Set("Origin", "https://"+s.host)
+			want = 401
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatal(w.Code)
+		}
+	}
+}
+
+func TestWebApproval(t *testing.T) {
+	a := api{key: "fixture"}
+	p := pull{Number: 8}
+	p.Head.SHA = strings.Repeat("a", 40)
+	p.Base.SHA = strings.Repeat("b", 40)
+	body := a.approvalBody("acme", p, "alex")
+	if a.webApprover("acme", p, body) != "alex" {
+		t.Fatal("valid web approval")
+	}
+	if a.webApprover("demo", p, body) != "" || a.webApprover("acme", p, strings.Replace(body, "alex", "administrator", 1)) != "" {
+		t.Fatal("forged approval")
+	}
+	p.Head.SHA = strings.Repeat("c", 40)
+	if a.webApprover("acme", p, body) != "" {
+		t.Fatal("stale approval")
+	}
+	in := edit{App: "shop", Mode: "envs"}
+	before := tree{"secrets/shop.yaml": {SHA: "old"}}
+	after := tree{"envs/shop.yaml": {SHA: "new"}}
+	if !visibleChange(in, before, after) {
+		t.Fatal("same application")
+	}
+	before["apps/shop.yaml"] = entry{SHA: "deleted"}
+	if visibleChange(in, before, after) {
+		t.Fatal("hidden deletion")
+	}
+}

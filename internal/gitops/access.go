@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -25,10 +27,12 @@ type revision struct {
 	Repo     struct{ ID int64 }
 }
 type pull struct {
-	Number     int
-	Head, Base revision
-	Draft      bool
-	MergeBase  string `json:"merge_base"`
+	State, Title string
+	Merged       bool
+	Number       int
+	Head, Base   revision
+	Draft        bool
+	MergeBase    string `json:"merge_base"`
 }
 type entry struct {
 	Path, Mode, Type, SHA string
@@ -163,20 +167,33 @@ func (a api) review(tenant, kind string, pr pull) error {
 		return nil
 	}
 	path := "/repos/" + tenant + "/" + kind
-	var comments []struct {
-		Body string
-		User struct{ Login string }
-	}
-	if err := a.call("GET", fmt.Sprintf("%s/issues/%d/comments?limit=50", path, pr.Number), nil, &comments); err != nil {
-		return err
-	}
-	user := ""
-	for _, c := range comments {
-		if strings.TrimSpace(c.Body) == "/merge "+pr.Head.SHA {
-			user = c.User.Login
+	var approvals []string
+	for page := 1; ; page++ {
+		var comments []struct {
+			Body string
+			User struct{ Login string }
+		}
+		endpoint := fmt.Sprintf("%s/issues/%d/comments?limit=50", path, pr.Number)
+		if page > 1 {
+			endpoint += fmt.Sprintf("&page=%d", page)
+		}
+		if err := a.call("GET", endpoint, nil, &comments); err != nil {
+			return err
+		}
+		for _, c := range comments {
+			if strings.TrimSpace(c.Body) == "/merge "+pr.Head.SHA {
+				approvals = append(approvals, c.User.Login)
+			} else if kind == "deployments" && c.User.Login == bot {
+				if name := a.webApprover(tenant, pr, c.Body); name != "" {
+					approvals = append(approvals, name)
+				}
+			}
+		}
+		if len(comments) < 50 {
+			break
 		}
 	}
-	if user == "" {
+	if len(approvals) == 0 {
 		return nil
 	}
 	before, err := a.tree(path, pr.Base.SHA)
@@ -188,6 +205,13 @@ func (a api) review(tenant, kind string, pr pull) error {
 		return err
 	}
 	// Compare complete snapshots, including both sides of any rename.
+	roles := []string{kind}
+	if kind == "deployments" {
+		roles, err = a.deploymentRoles(tenant, before, after)
+		if err != nil {
+			return err
+		}
+	}
 	if kind == "access" {
 		if err = a.validateAccess(tenant, path, before, after); err != nil {
 			return err
@@ -197,8 +221,16 @@ func (a api) review(tenant, kind string, pr pull) error {
 			return err
 		}
 	}
-	if err = a.authorize(tenant, kind, user); err != nil {
-		return err
+	for _, role := range roles {
+		for _, user := range approvals {
+			err = a.authorize(tenant, role, user)
+			if err == nil {
+				break
+			}
+		}
+		if err != nil {
+			return err
+		}
 	}
 	return a.call("POST", fmt.Sprintf("%s/pulls/%d/merge", path, pr.Number), M{"Do": "fast-forward-only", "head_commit_id": pr.Head.SHA}, nil)
 }
@@ -217,6 +249,9 @@ func (a api) validateChanges(tenant, kind, path string, before, after tree) erro
 			continue
 		}
 		changed++
+		if kind == "deployments" && (strings.HasPrefix(key, "envs/") || strings.HasPrefix(key, "secrets/")) {
+			continue
+		}
 		name := strings.TrimSuffix(strings.TrimPrefix(key, prefix), ".yaml")
 		if !label.MatchString(name) || key != prefix+name+".yaml" {
 			return errors.New("invalid file path")
@@ -262,68 +297,47 @@ func (a api) poll(tenant, kind string) error {
 	}
 	return nil
 }
-func Watch() error {
+func watcherAPI(credential string) (api, []string, error) {
 	dir := os.Getenv("CREDENTIALS_DIRECTORY")
 	if dir == "" {
-		return errors.New("missing credentials")
+		return api{}, nil, errors.New("missing credentials")
 	}
 	ip, err := os.ReadFile(dir + "/traefik")
 	if err != nil {
-		return err
+		return api{}, nil, err
 	}
 	a, err := connection(dir+"/access.json", dir+"/access-ca.crt", string(ip))
 	if err != nil {
-		return err
+		return api{}, nil, err
 	}
-	token, err := os.ReadFile(dir + "/owner")
+	token, err := os.ReadFile(dir + "/" + credential)
 	if err != nil {
-		return err
+		return api{}, nil, err
 	}
 	a.key = strings.TrimSpace(string(token))
+	if a.key == "" {
+		return api{}, nil, errors.New("empty Forgejo credential")
+	}
 	tenants, err := os.ReadFile(dir + "/tenants")
+	if err != nil {
+		return api{}, nil, err
+	}
+	return a, strings.Fields(string(tenants)), nil
+}
+func Watch() error {
+	a, tenants, err := watcherAPI("env-web")
 	if err != nil {
 		return err
 	}
-	for {
-		for _, name := range strings.Fields(string(tenants)) {
-			for _, repo := range tenantRepos {
-				if err = a.poll(name, repo); err != nil {
-					fmt.Fprintln(os.Stderr, err)
-				}
+	return workerLoop("qlab-access", 12*time.Second, tenants, func(name string) error {
+		var failures []error
+		for _, repo := range tenantRepos {
+			if err := a.poll(name, repo); err != nil {
+				failures = append(failures, err)
 			}
 		}
-		time.Sleep(12 * time.Second)
-	}
-}
-func installWatcher() error {
-	const unit = `[Unit]
-After=network-online.target k3s.service
-[Service]
-DynamicUser=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-NoNewPrivileges=yes
-LoadCredential=traefik:/etc/qlab/gitops/traefik
-LoadCredential=owner:/etc/qlab/gitops/owner
-LoadCredential=tenants:/etc/qlab/gitops/tenants
-LoadCredential=access.json:/etc/qlab/access.json
-LoadCredential=access-ca.crt:/etc/qlab/access-ca.crt
-ExecStart=/opt/qlab/gitops watch-access
-Restart=always
-RestartSec=10
-[Install]
-WantedBy=multi-user.target
-`
-	if err := os.WriteFile("/etc/systemd/system/qlab-access.service", []byte(unit), 0644); err != nil {
-		return err
-	}
-	for _, args := range [][]string{{"daemon-reload"}, {"enable", "qlab-access"}, {"restart", "qlab-access"}} {
-		if err := exec.Command("systemctl", args...).Run(); err != nil {
-			return err
-		}
-	}
-	return nil
+		return errors.Join(failures...)
+	})
 }
 
 // Stop the previous authorizer before enabling tenant-wide roles.
@@ -338,4 +352,87 @@ func retireOwners() error {
 		return err
 	}
 	return os.Remove(path)
+}
+
+// Validate the complete resulting environment, including unchanged siblings.
+// Require independent role checks for mixed PRs and code using secrets.
+func (a api) deploymentRoles(tenant string, before, after tree) ([]string, error) {
+	var apps, envs bool
+	targets := map[string]bool{}
+	for k := range before {
+		if _, ok := after[k]; !ok && strings.HasPrefix(k, "apps/") {
+			return nil, errors.New("stop with replicas: 0")
+		}
+	}
+	keys := map[string]bool{}
+	for k := range before {
+		keys[k] = true
+	}
+	for k := range after {
+		keys[k] = true
+	}
+	for k := range keys {
+		if before[k].SHA == after[k].SHA {
+			continue
+		}
+		folder, file, _ := strings.Cut(k, "/")
+		switch folder {
+		case "apps":
+			apps = true
+			if after["secrets/"+file].SHA != "" || before["secrets/"+file].SHA != "" {
+				envs = true
+			}
+		case "envs", "secrets":
+			name := strings.TrimSuffix(file, ".yaml")
+			if !label.MatchString(name) || file != name+".yaml" {
+				return nil, errors.New("invalid env path")
+			}
+			targets[name] = true
+			envs = true
+		default:
+			return nil, errors.New("unsupported deployment path")
+		}
+	}
+	for app := range targets {
+		if _, _, err := a.envFiles(tenant, app, after); err != nil {
+			return nil, err
+		}
+	}
+	var roles []string
+	if apps {
+		roles = append(roles, "deployments")
+	}
+	if envs {
+		roles = append(roles, "envs")
+	}
+	if len(roles) == 0 {
+		return nil, errors.New("no changes")
+	}
+	return roles, nil
+}
+
+// Only comments from the automation account can attest to an Authelia login.
+// Bind them to this repository, PR and both revisions.
+func approvalPrefix(tenant string, pr pull) string {
+	return fmt.Sprintf("QLab Apps · Approve & Merge · %s/deployments#%d · %s → %s · ", tenant, pr.Number, pr.Head.SHA, pr.Base.SHA)
+}
+
+// Bind the identity even if a repository moderator edits the bot comment.
+func (a api) approvalBody(tenant string, pr pull, user string) string {
+	body := approvalPrefix(tenant, pr) + user
+	key := a.approvalKey
+	if key == "" {
+		key = a.key
+	}
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte(body))
+	return body + fmt.Sprintf("\n\n<!-- qlab-approval %x -->", mac.Sum(nil))
+}
+func (a api) webApprover(tenant string, pr pull, body string) string {
+	first, _, _ := strings.Cut(body, "\n")
+	user, ok := strings.CutPrefix(first, approvalPrefix(tenant, pr))
+	if !ok || user == bot || !login.MatchString(user) || !hmac.Equal([]byte(body), []byte(a.approvalBody(tenant, pr, user))) {
+		return ""
+	}
+	return user
 }

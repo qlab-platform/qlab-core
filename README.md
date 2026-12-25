@@ -61,7 +61,8 @@ make multipass-actions VM=qlab-full TENANT=acme
 | qlab/users | users.yaml | qlab/administrators |
 | qlab/resources | resources/acme/budgets.yaml и resources/acme/databases.yaml | qlab/administrators |
 | acme/access | [users.yaml](internal/gitops/wiki/Access.md) | acme-admins или встроенный administrator |
-| acme/deployments | apps/hello.yaml | deployments |
+| acme/deployments | apps/hello.yaml | deployments, с секретами также envs |
+| acme/deployments | envs/hello.yaml и secrets/hello.yaml | envs |
 | acme/publications | routes/shop.yaml | publications |
 | acme/network | hello.yaml | network |
 
@@ -69,7 +70,7 @@ make multipass-actions VM=qlab-full TENANT=acme
 
 Служба `qlab-access` проверяет [подтверждение SHA в PR](internal/gitops/wiki/Deployment.md) по текущей main в qlab/users и <тенант>/access. При обновлении через `sudo ./bootstrap gitops` установщик отключает qlab-owners. Проверьте, что имя access свободно в каждой организации. Назначьте [локальные роли](internal/gitops/wiki/Access.md) через PR. Старое поле `owners` игнорируется при синхронизации, удалите его при следующем изменении файла. Прежние владельцы не получают прав на весь тенант автоматически.
 
-При обновлении связи между приложениями закрываются. Заранее подготовьте [разрешения](internal/gitops/wiki/Network.md) для обеих сторон. После установки проверяйте `systemctl status qlab-access` и состояние Argo CD.
+При обновлении связи между приложениями закрываются. Заранее подготовьте [разрешения](internal/gitops/wiki/Network.md) для обеих сторон. После установки проверяйте `sudo k3s kubectl -n qlab-self get deployment qlab-access` и состояние Argo CD.
 
 Все репозитории кроме общего qlab/resources приватные. Для заявки используйте fork и PR. В main запрещены прямые push. Подтверждением служит слияние уполномоченным участником. Второй голос не требуется. Глобальные администраторы Forgejo сохраняют системные полномочия.
 
@@ -197,3 +198,22 @@ sudo ./bootstrap access qlab.test users.yaml
 * apps.qlab.test/api/health — проверка ForwardAuth после применения examples/protected-ingress.yaml на домене qlab.test. Middleware qlab-auth/authelia подключается только к выбранным Ingress в этом namespace. Запрос без сессии перенаправляется на вход. Для другого namespace создайте свой middleware и укажите разрешённый домен в политике Authelia.
 
 Для браузера направьте имена на IP VM и добавьте публичный /etc/qlab/access-ca.crt в доверенные сертификаты тестового профиля. Автоматического продления нет, срок сертификатов один год. Домен задаётся при первой установке. Сохраните закрытую резервную копию /etc/qlab/access.json (ключи TLS, OIDC, сессий и шифрования), баз и томов. Не публикуйте файл состояния и пароли в Git. Профиль предназначен для лабораторной сети.
+
+## Редактор приложений
+
+[QLab Apps](https://envs.self.qlab.test/) использует Authelia и роли из Git. [Инструкция для деплоя, ENV и SOPS](internal/gitops/wiki/Environments.md). Направьте envs.self.<домен> на адрес узла, используйте HTTPS на порту 443 и настройте доверие к /etc/qlab/apps-ca.crt для редактора и /etc/qlab/access-ca.crt для входа. Для обновления старого стенда выполните `sudo ./bootstrap access <домен>`, затем `sudo ./bootstrap gitops`. Traefik проверяет внутренний сертификат редактора через ServersTransport.
+
+При первом обновлении через `sudo ./bootstrap gitops` установщик загружает SOPS v3.12.2 с GitHub и проверяет SHA-256. Для автономной установки заранее положите бинарник sops-v3.12.2.linux.arm64 или sops-v3.12.2.linux.amd64 в /opt/qlab/sops. Проверка обязательна и для локального файла. Включите /etc/qlab/gitops/age-* в закрытую резервную копию. Роль envs назначается явно, в том числе для administrator.
+
+Зона `self.<домен>` предназначена для сервисов платформы. Каждый сервис получает отдельное имя, правило Authelia и сертификат. Приложения тенантов остаются в `<приложение>.<тенант>.apps.<домен>`. Для локальной проверки через Chrome используйте Environments.command.
+
+В namespace `qlab-self` Traefik передаёт запросы через Service с селектором на Deployment `qlab-envs`. Установщик импортирует в локальный containerd K3s образ из статических бинарников bootstrap и SOPS. Реестр не требуется. После замены узла заново запустите bootstrap gitops. Pod работает без hostPath и токена Kubernetes. Доступ к Secret editor-credentials означает доступ к ключам всех тенантов, поэтому не выдавайте участникам тенанта права в qlab-self.
+
+qlab-envs обслуживает HTTPS и создаёт PR через Forgejo. qlab-access проверяет права и SOPS. qlab-secrets читает main каждые 20 секунд и создаёт версионные Kubernetes Secrets. Argo CD получает только ссылки и обычные переменные. Защита SOPS распространяется на Git. Для кластера отдельно ограничьте доступ к Secret, резервным копиям и узлу.
+
+### Фоновые контроллеры
+
+В qlab-self работают также два однорепличных Deployment со стратегией Recreate. Команда `sudo ./bootstrap gitops` переносит контроллеры по очереди. Перед запуском каждого Deployment установщик останавливает прежний процесс и после первого успешного цикла удаляет его unit. Для проверки используйте `sudo k3s kubectl -n qlab-self get deployments`. У фоновых контроллеров нет внешних маршрутов.
+
+* qlab-access проверяет PR через Forgejo. Токен ServiceAccount не монтируется.
+* qlab-secrets использует Forgejo только для чтения. Отдельная Role в каждом tenant namespace даёт list для Pod и Deployment и list/create/delete для Secret. Контроллер выбирает метаданные по метке qlab-env=managed и проверяет UID и resourceVersion при удалении. Сама RBAC-роль распространяется на все Secret соответствующего namespace, поэтому доступ к ServiceAccount контроллера следует ограничивать так же строго, как к секретам тенантов.

@@ -71,8 +71,8 @@ func token(name, scopes string) (string, error) {
 }
 
 type api struct {
-	url, key string
-	client   *http.Client
+	url, key, approvalKey string
+	client                *http.Client
 }
 
 func connection(config, cert, ip string) (api, error) {
@@ -93,7 +93,7 @@ func connection(config, cert, ip string) (api, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(ip, "443"))
 	}}
 	c := &http.Client{Transport: transport, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return api{"https://git." + s.Domain, "", c}, nil
+	return api{url: "https://git." + s.Domain, client: c}, nil
 }
 func connect() (api, error) {
 	ip, err := kube(nil, "-n", "kube-system", "get", "svc", "traefik", "-o", "jsonpath={.spec.clusterIP}")

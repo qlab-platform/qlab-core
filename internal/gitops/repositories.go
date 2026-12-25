@@ -270,9 +270,10 @@ func Install(extra string) error {
 	if err = waitSync("qlab-users"); err != nil {
 		return err
 	}
-	if err = installWatcher(); err != nil {
+	if err = installEnvs(a, names); err != nil {
 		return err
 	}
+
 	fmt.Println("Repositories ready", a.url+"/qlab/users")
 	return save(dir+"/enabled", []byte("qlab/users\n"))
 }

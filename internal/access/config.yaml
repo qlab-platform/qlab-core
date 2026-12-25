@@ -7,6 +7,8 @@ authentication_backend:
 access_control:
   default_policy: deny
   rules:
+    - domain: "envs.self.{{.Domain}}"
+      policy: one_factor
     - domain: "apps.{{.Domain}}"
       policy: one_factor
     - domain_regex: '^[a-z0-9-]+[.][a-z0-9-]+[.]apps[.]{{.DomainRegex}}$'

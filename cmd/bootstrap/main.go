@@ -22,6 +22,16 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) == 2 {
+		switch os.Args[1] {
+		case "worker-ready":
+			return gitops.WorkerReady()
+		case "serve-envs":
+			return gitops.ServeEnvs()
+		case "sync-secrets":
+			return gitops.SyncSecrets()
+		}
+	}
 	if len(os.Args) == 2 && os.Args[1] == "watch-access" {
 		return gitops.Watch()
 	}

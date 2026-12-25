@@ -82,7 +82,7 @@ Cilium отслеживает ответы DNS от CoreDNS и разрешае�
 sudo k3s kubectl -n argocd get app qlab-network-acme
 sudo k3s kubectl -n tenant-acme get networkpolicy,ciliumnetworkpolicy
 sudo k3s kubectl -n kube-system exec ds/cilium -- cilium-dbg fqdn cache list
-sudo journalctl -u qlab-access -n 20
+sudo k3s kubectl -n qlab-self logs deployment/qlab-access --tail=20
 ```
 
 [Как подтвердить PR](Deployment)

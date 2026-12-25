@@ -120,6 +120,11 @@ func generateWorkloads(app string) error {
 			if err != nil {
 				return fmt.Errorf("%s: %w", f.Name(), err)
 			}
+			if kind == "deployments" {
+				if err = injectEnv(root, strings.TrimSuffix(f.Name(), ".yaml"), items[0]); err != nil {
+					return fmt.Errorf("%s: %w", f.Name(), err)
+				}
+			}
 			all = append(all, items...)
 		}
 		for _, o := range all {
