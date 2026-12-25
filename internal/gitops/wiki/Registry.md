@@ -22,11 +22,9 @@ docker push git.qlab.test/acme/backend:1.0
 image: git.qlab.test/acme/backend:1.0
 port: 8080
 replicas: 1
-owners:
-  users: [administrator]
 ```
 
-Укажите своего владельца и [подтвердите PR](Deployment). Для воспроизводимой поставки используйте digest из docker push в формате `git.qlab.test/acme/backend@sha256:…`. Публикация нового содержимого под старым тегом сама по себе не перезапускает Pod. Смените тег или digest в Git.
+[Подтвердите PR с ролью deployments](Deployment). Для воспроизводимой поставки используйте digest из docker push в формате `git.qlab.test/acme/backend@sha256:…`. Публикация нового содержимого под старым тегом сама по себе не перезапускает Pod. Смените тег или digest в Git.
 
 Bootstrap настраивает доверие containerd к CA конкретного registry и создаёт Secret qlab-registry с правами чтения. Для локальных образов плагин автоматически указывает imagePullSecrets и Always. Секрет не монтируется в приложение. Приложение Acme не может указать локальный образ другого тенанта. Внешние образы не получают этот секрет. Извлечение образа выполняется узлом и не требует egress из Pod.
 

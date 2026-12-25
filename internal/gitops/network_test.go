@@ -81,13 +81,3 @@ func TestExposure(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-func TestOwnerTransfer(t *testing.T) {
-	old := []byte("owners: {users: [alice]}\n")
-	next := []byte("owners: {users: [bob]}\nimage: docker.io/test/app:1\nport: 80\nreplicas: 1")
-	if (api{}).allowed("acme", "deployments", "shop", "bob", old, next) == nil {
-		t.Fatal("self assignment")
-	}
-	if (deploymentFile{}).owns("bob") || !(deploymentFile{}).owns("administrator") {
-		t.Fatal("legacy fallback")
-	}
-}

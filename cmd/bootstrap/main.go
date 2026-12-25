@@ -22,7 +22,7 @@ func main() {
 }
 
 func run() error {
-	if len(os.Args) == 2 && os.Args[1] == "watch-owners" {
+	if len(os.Args) == 2 && os.Args[1] == "watch-access" {
 		return gitops.Watch()
 	}
 	if len(os.Args) == 3 && os.Args[1] == "publication-auth" {

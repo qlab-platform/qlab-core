@@ -158,13 +158,8 @@ func tenants(a api, extra string) ([]string, error) {
 		return nil, err
 	}
 	for _, name := range names {
-		if _, err = a.org(name, "members", []string{"deployments", "publications", "network"}); err != nil {
+		if _, err = a.org(name, "members", tenantRepos); err != nil {
 			return nil, err
-		}
-		for _, repo := range []string{"deployments", "publications", "network"} {
-			if err = a.protect(name+"/"+repo, ""); err != nil {
-				return nil, err
-			}
 		}
 		if err = a.projectReaders(name); err != nil {
 			return nil, err

@@ -1,12 +1,12 @@
-# Сеть приложений и права владельца
+# Сеть приложений
 
 Имя приложения задаёт файл `apps/accounting.yaml` в [acme/deployments](/acme/deployments). В Kubernetes это Deployment и Service `app-accounting` в namespace `tenant-acme`. В другом тенанте допускается своё приложение accounting. Сетевые правила понимают только локальные имена. Имя namespace, IP или имя приложения чужого тенанта подставить нельзя.
 
 ## Разрешить backend обращаться к accounting
 
-Сначала [зарегистрируйте оба приложения и их владельцев](Deployment). Для нового сетевого соединения нужны **два разрешения** в [acme/network](/acme/network). Файлы лежат в корне. Каждый владелец подтверждает отдельный PR для своего файла.
+Сначала [зарегистрируйте оба приложения](Deployment). Для нового сетевого соединения нужны **два разрешения** в [acme/network](/acme/network). Файлы лежат в корне. Оба файла можно изменить в одном PR с [ролью network](Access).
 
-Владелец accounting создаёт `accounting.yaml`
+Создайте `accounting.yaml`
 
 ```yaml
 application: accounting
@@ -19,7 +19,7 @@ ingress:
       ports: [TCP/8080]
 ```
 
-Владелец backend создаёт `backend.yaml`
+Создайте `backend.yaml`
 
 ```yaml
 application: backend
@@ -37,7 +37,7 @@ egress:
 
 Для [публикации](Publication) порты Traefik указывать не нужно. Платформа разрешает ему доступ на объявленный HTTP-порт. По умолчанию у приложений нет других входящих соединений, исходящие разрешены только к DNS кластера. Это ограничение относится к Pod приложений. Системные службы и CloudNativePG управляются отдельно.
 
-Если backend доступен через public или достижим из public по цепочке разрешений, бот отклонит обычное правило. Для сознательного разрешения владелец accounting должен заменить первый блок ingress на следующий.
+Если backend доступен через public или достижим из public по цепочке разрешений, бот отклонит обычное правило. Для сознательного разрешения замените в accounting.yaml первый блок ingress на следующий.
 
 ```yaml
 ingress:
@@ -82,7 +82,7 @@ Cilium отслеживает ответы DNS от CoreDNS и разрешае�
 sudo k3s kubectl -n argocd get app qlab-network-acme
 sudo k3s kubectl -n tenant-acme get networkpolicy,ciliumnetworkpolicy
 sudo k3s kubectl -n kube-system exec ds/cilium -- cilium-dbg fqdn cache list
-sudo journalctl -u qlab-owners -n 20
+sudo journalctl -u qlab-access -n 20
 ```
 
 [Как подтвердить PR](Deployment)

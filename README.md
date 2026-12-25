@@ -60,13 +60,16 @@ make multipass-actions VM=qlab-full TENANT=acme
 | --- | --- | --- |
 | qlab/users | users.yaml | qlab/administrators |
 | qlab/resources | resources/acme/budgets.yaml и resources/acme/databases.yaml | qlab/administrators |
-| acme/deployments | apps/hello.yaml | Владелец hello |
-| acme/publications | routes/shop.yaml | Владелец приложения |
-| acme/network | hello.yaml | Владелец hello |
+| acme/access | [users.yaml](internal/gitops/wiki/Access.md) | acme-admins или встроенный administrator |
+| acme/deployments | apps/hello.yaml | deployments |
+| acme/publications | routes/shop.yaml | publications |
+| acme/network | hello.yaml | network |
 
 [Бюджет CPU, памяти и диска](internal/gitops/wiki/Resources.md) без resources/<тенант>/budgets.yaml равен нулю. Перед обновлением перенесите бюджеты и заявки в папки тенантов. Прежние файлы requests поддерживаются для чтения до переноса баз. [Лимиты приложений](internal/gitops/wiki/Deployment.md) задаются на реплику. Для проверки на действующем стенде выполните `make multipass-budget VM=qlab-full`. Тест использует временный namespace с отдельной базой и двумя репликами.
 
-В tenant-репозиториях слияние выполняет служба qlab-owners после [подтверждения владельцем SHA в PR](internal/gitops/wiki/Deployment.md). На старых приложениях без owners право первого изменения имеет administrator. При обновлении связи между приложениями закрываются. Заранее подготовьте [разрешения](internal/gitops/wiki/Network.md) для обеих сторон. После установки проверяйте `systemctl status qlab-owners` и состояние Argo CD.
+Служба `qlab-access` проверяет [подтверждение SHA в PR](internal/gitops/wiki/Deployment.md) по текущей main в qlab/users и <тенант>/access. При обновлении через `sudo ./bootstrap gitops` установщик отключает qlab-owners. Проверьте, что имя access свободно в каждой организации. Назначьте [локальные роли](internal/gitops/wiki/Access.md) через PR. Старое поле `owners` игнорируется при синхронизации, удалите его при следующем изменении файла. Прежние владельцы не получают прав на весь тенант автоматически.
+
+При обновлении связи между приложениями закрываются. Заранее подготовьте [разрешения](internal/gitops/wiki/Network.md) для обеих сторон. После установки проверяйте `systemctl status qlab-access` и состояние Argo CD.
 
 Все репозитории кроме общего qlab/resources приватные. Для заявки используйте fork и PR. В main запрещены прямые push. Подтверждением служит слияние уполномоченным участником. Второй голос не требуется. Глобальные администраторы Forgejo сохраняют системные полномочия.
 

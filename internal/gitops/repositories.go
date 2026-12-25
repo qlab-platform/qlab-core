@@ -90,6 +90,19 @@ func (a api) org(org, team string, names []string) (string, error) {
 		slug := org + "/" + name
 		rp := "/repos/" + slug
 		public := slug == "qlab/resources"
+		if name == "access" {
+			var existing struct {
+				Description string
+				Default     string `json:"default_branch"`
+			}
+			if err = a.call("GET", rp, nil, &existing); err == nil {
+				if existing.Description != "QLab · access" || existing.Default != "main" {
+					return "", fmt.Errorf("refusing to adopt %s", slug)
+				}
+			} else if err != notFound {
+				return "", err
+			}
+		}
 		if err = a.ensure(rp, path+"/repos", M{"name": name, "private": !public, "auto_init": true, "default_branch": "main", "description": "QLab · " + name}); err != nil {
 			return "", err
 		}
@@ -102,6 +115,17 @@ func (a api) org(org, team string, names []string) (string, error) {
 		}
 		if err = a.call("PATCH", rp, M{"has_wiki": true, "has_actions": false, "globally_editable_wiki": false}, nil); err != nil {
 			return "", err
+		}
+		// Initialize and protect main before granting members write access.
+		if name == "access" {
+			if err = a.file(slug, "users.yaml", "users:\n  administrator:\n    roles: [deployments, network, publications]\n"); err != nil {
+				return "", err
+			}
+		}
+		if org != "qlab" {
+			if err = a.protect(slug, ""); err != nil {
+				return "", err
+			}
 		}
 		if err = a.call("PUT", "/teams/"+id+"/repos/"+slug, nil, nil); err != nil {
 			return "", err
@@ -206,6 +230,9 @@ func Install(extra string) error {
 	}
 	fmt.Println("Configuring Forgejo organizations and protected repositories")
 	if err = a.createRepos(); err != nil {
+		return err
+	}
+	if err = retireOwners(); err != nil {
 		return err
 	}
 	names, err := tenants(a, extra)

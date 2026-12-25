@@ -25,7 +25,7 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 	switch kind {
 	case "deployments":
 		var cfg deploymentFile
-		if decode(b, &cfg) != nil || !cfg.validOwners() || cfg.Replicas == nil || *cfg.Replicas < 0 || *cfg.Replicas > 3 || cfg.Port < 1 || cfg.Port > 65535 || !imageRef.MatchString(cfg.Image) {
+		if decode(b, &cfg) != nil || cfg.Replicas == nil || *cfg.Replicas < 0 || *cfg.Replicas > 3 || cfg.Port < 1 || cfg.Port > 65535 || !imageRef.MatchString(cfg.Image) {
 			return nil, errors.New("expected registry/image:tag, port and replicas (0..3)")
 		}
 		res, err := cfg.Resources.manifest(false)

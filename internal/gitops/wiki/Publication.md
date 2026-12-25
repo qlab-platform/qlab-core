@@ -7,7 +7,7 @@ application: hello
 visibility: private
 ```
 
-[Подтвердите PR как владелец приложения](Deployment). Для Traefik вручную добавлять порты не нужно. Перед публикацией public проверьте [доступ к другим приложениям](Network). После слияния в main Argo CD настроит Traefik. При базовом домене `qlab.test` адрес будет [https://shop.acme.apps.qlab.test](https://shop.acme.apps.qlab.test). Имя файла задаёт первую часть адреса. Тенант определяется по репозиторию, а базовый домен берётся из установки QLab. Маршрут ведёт к Service `app-hello` в namespace `tenant-acme`.
+[Подтвердите PR с ролью publications](Deployment). Для Traefik вручную добавлять порты не нужно. Перед публикацией public проверьте [доступ к другим приложениям](Network). После слияния в main Argo CD настроит Traefik. При базовом домене `qlab.test` адрес будет [https://shop.acme.apps.qlab.test](https://shop.acme.apps.qlab.test). Имя файла задаёт первую часть адреса. Тенант определяется по репозиторию, а базовый домен берётся из установки QLab. Маршрут ведёт к Service `app-hello` в namespace `tenant-acme`.
 
 | visibility | Доступ |
 | --- | --- |

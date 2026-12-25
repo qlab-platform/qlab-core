@@ -4,36 +4,20 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"gopkg.in/yaml.v3"
 	"os"
 	"os/exec"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 )
 
-type owners struct{ Users []string }
 type deploymentFile struct {
-	Image     string
-	Port      int
-	Replicas  *int
-	Owners    owners
-	Resources workloadResources
-}
-
-func (d deploymentFile) validOwners() bool {
-	for _, u := range d.Owners.Users {
-		if !login.MatchString(u) || u == bot || strings.Contains(u, "..") {
-			return false
-		}
-	}
-	return true
-}
-func (d deploymentFile) owns(user string) bool {
-	if len(d.Owners.Users) == 0 {
-		return user == "administrator"
-	}
-	return slices.Contains(d.Owners.Users, user)
+	Image        string
+	Port         int
+	Replicas     *int
+	LegacyOwners yaml.Node `yaml:"owners"` // Read existing deployments during migration only.
+	Resources    workloadResources
 }
 
 type revision struct {
@@ -101,14 +85,14 @@ func (a api) deployment(tenant, name string) (deploymentFile, error) {
 		return d, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(v.Content)
-	if err != nil || decode(raw, &d) != nil || !d.validOwners() {
+	if err != nil || decode(raw, &d) != nil {
 		return d, errors.New("invalid deployment")
 	}
 	return d, nil
 }
 
-func (a api) allowed(tenant, kind, name, user string, old, next []byte) error {
-	denied := errors.New("owner approval required")
+func (a api) allowed(tenant, kind, name string, old, next []byte) error {
+	denied := errors.New("invalid tenant configuration")
 	if next != nil {
 		if len(next) == 0 {
 			return errors.New("empty file")
@@ -119,21 +103,12 @@ func (a api) allowed(tenant, kind, name, user string, old, next []byte) error {
 	}
 	switch kind {
 	case "deployments":
-		var prev, d deploymentFile
-		if next == nil || decode(next, &d) != nil || len(d.Owners.Users) == 0 {
-			return errors.New("owners.users required, stop with replicas: 0")
+		var d deploymentFile
+		if next == nil {
+			return errors.New("stop with replicas: 0")
 		}
-		if old == nil {
-			if !d.owns(user) {
-				return denied
-			}
-		} else if decode(old, &prev) != nil || !prev.owns(user) {
-			return denied
-		}
-		for _, u := range d.Owners.Users {
-			if !a.member(tenant, u) {
-				return errors.New("owners must be tenant members")
-			}
+		if decode(next, &d) != nil || d.LegacyOwners.Kind != 0 {
+			return errors.New("remove owners and assign roles in access/users.yaml")
 		}
 	case "publications":
 		for _, b := range [][]byte{old, next} {
@@ -150,14 +125,14 @@ func (a api) allowed(tenant, kind, name, user string, old, next []byte) error {
 				}
 				continue
 			}
-			d, err := a.deployment(tenant, p.Application)
-			if err != nil || !d.owns(user) {
+			_, err := a.deployment(tenant, p.Application)
+			if err != nil {
 				return denied
 			}
 		}
 	case "network":
-		d, err := a.deployment(tenant, name)
-		if err != nil || !d.owns(user) {
+		_, err := a.deployment(tenant, name)
+		if err != nil {
 			return denied
 		}
 		if next != nil {
@@ -183,29 +158,6 @@ func (a api) allowed(tenant, kind, name, user string, old, next []byte) error {
 	}
 	return nil
 }
-func (a api) member(tenant, user string) bool {
-	if !login.MatchString(user) || user == bot || strings.Contains(user, "..") {
-		return false
-	}
-	var teams []struct {
-		Name string
-		ID   int
-	}
-	if a.call("GET", "/orgs/"+tenant+"/teams?limit=50", nil, &teams) != nil {
-		return false
-	}
-	for _, t := range teams {
-		if t.Name == "members" {
-			var m struct {
-				Login string
-
-				Prohibit bool `json:"prohibit_login"`
-			}
-			return a.call("GET", fmt.Sprintf("/teams/%d/members/%s", t.ID, user), nil, &m) == nil && m.Login == user && !m.Prohibit
-		}
-	}
-	return false
-}
 func (a api) review(tenant, kind string, pr pull) error {
 	if pr.Draft || pr.Base.Ref != "main" || pr.Head.Repo.ID == 0 || pr.Head.Repo.ID != pr.Base.Repo.ID || pr.MergeBase != pr.Base.SHA || !shaPattern.MatchString(pr.Head.SHA) {
 		return nil
@@ -224,7 +176,7 @@ func (a api) review(tenant, kind string, pr pull) error {
 			user = c.User.Login
 		}
 	}
-	if user == "" || !a.member(tenant, user) {
+	if user == "" {
 		return nil
 	}
 	before, err := a.tree(path, pr.Base.SHA)
@@ -236,6 +188,22 @@ func (a api) review(tenant, kind string, pr pull) error {
 		return err
 	}
 	// Compare complete snapshots, including both sides of any rename.
+	if kind == "access" {
+		if err = a.validateAccess(tenant, path, before, after); err != nil {
+			return err
+		}
+	} else {
+		if err = a.validateChanges(tenant, kind, path, before, after); err != nil {
+			return err
+		}
+	}
+	if err = a.authorize(tenant, kind, user); err != nil {
+		return err
+	}
+	return a.call("POST", fmt.Sprintf("%s/pulls/%d/merge", path, pr.Number), M{"Do": "fast-forward-only", "head_commit_id": pr.Head.SHA}, nil)
+}
+func (a api) validateChanges(tenant, kind, path string, before, after tree) error {
+	var err error
 	changed := 0
 	prefix := map[string]string{"deployments": "apps/", "publications": "routes/", "network": ""}[kind]
 	for key := range before {
@@ -266,20 +234,21 @@ func (a api) review(tenant, kind string, pr pull) error {
 				return err
 			}
 		}
-		if err = a.allowed(tenant, kind, name, user, old, next); err != nil {
+		if err = a.allowed(tenant, kind, name, old, next); err != nil {
 			return err
 		}
 	}
 	if changed == 0 {
-		return nil
+		return errors.New("empty change")
 	}
 	if kind == "network" || kind == "publications" {
 		if err = a.exposure(tenant, kind, after); err != nil {
 			return err
 		}
 	}
-	return a.call("POST", fmt.Sprintf("%s/pulls/%d/merge", path, pr.Number), M{"Do": "fast-forward-only", "head_commit_id": pr.Head.SHA}, nil)
+	return nil
 }
+
 func (a api) poll(tenant, kind string) error {
 	path := "/repos/" + tenant + "/" + kind
 	var prs []pull
@@ -317,7 +286,7 @@ func Watch() error {
 	}
 	for {
 		for _, name := range strings.Fields(string(tenants)) {
-			for _, repo := range []string{"deployments", "network", "publications"} {
+			for _, repo := range tenantRepos {
 				if err = a.poll(name, repo); err != nil {
 					fmt.Fprintln(os.Stderr, err)
 				}
@@ -340,19 +309,33 @@ LoadCredential=owner:/etc/qlab/gitops/owner
 LoadCredential=tenants:/etc/qlab/gitops/tenants
 LoadCredential=access.json:/etc/qlab/access.json
 LoadCredential=access-ca.crt:/etc/qlab/access-ca.crt
-ExecStart=/opt/qlab/gitops watch-owners
+ExecStart=/opt/qlab/gitops watch-access
 Restart=always
 RestartSec=10
 [Install]
 WantedBy=multi-user.target
 `
-	if err := os.WriteFile("/etc/systemd/system/qlab-owners.service", []byte(unit), 0644); err != nil {
+	if err := os.WriteFile("/etc/systemd/system/qlab-access.service", []byte(unit), 0644); err != nil {
 		return err
 	}
-	for _, args := range [][]string{{"daemon-reload"}, {"enable", "qlab-owners"}, {"restart", "qlab-owners"}} {
+	for _, args := range [][]string{{"daemon-reload"}, {"enable", "qlab-access"}, {"restart", "qlab-access"}} {
 		if err := exec.Command("systemctl", args...).Run(); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// Stop the previous authorizer before enabling tenant-wide roles.
+func retireOwners() error {
+	const path = "/etc/systemd/system/qlab-owners.service"
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err := exec.Command("systemctl", "disable", "--now", "qlab-owners.service").Run(); err != nil {
+		return err
+	}
+	return os.Remove(path)
 }
