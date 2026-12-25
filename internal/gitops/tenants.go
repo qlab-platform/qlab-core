@@ -76,6 +76,52 @@ func configureTenant(a api, name string) error {
 	return nil
 }
 
+func (a api) projectReaders(name string) error {
+	path := "/orgs/" + name + "/teams"
+	var teams []struct {
+		Name, Permission string
+		All              bool              `json:"includes_all_repositories"`
+		Create           bool              `json:"can_create_org_repo"`
+		Units            map[string]string `json:"units_map"`
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		teams = nil // Avoid reusing nested permission maps from the previous response.
+		if err := a.call("GET", path+"?limit=50", nil, &teams); err != nil {
+			return err
+		}
+		for _, t := range teams {
+			if t.Name != "project-readers" {
+				continue
+			}
+			if !t.All || t.Create || t.Permission != "read" || len(t.Units) != 2 || t.Units["repo.code"] != "read" || t.Units["repo.actions"] != "read" {
+				return fmt.Errorf("unexpected project-readers permissions in %s", name)
+			}
+			return nil
+		}
+		if attempt == 0 {
+			if err := a.call("POST", path, M{"name": "project-readers", "permission": "read", "units": []string{"repo.code", "repo.actions"}, "includes_all_repositories": true}, nil); err != nil {
+				return err
+			}
+		}
+	}
+	return fmt.Errorf("missing project-readers in %s", name)
+}
+
+func tenantRoles(names []string) (M, error) {
+	mapping := M{"administrators": M{"qlab": []string{"administrators"}}}
+	root := M{}
+	for _, name := range names {
+		if strings.HasSuffix(name, "-admins") {
+			return nil, fmt.Errorf("tenant %s overlaps reserved admin groups", name)
+		}
+		mapping[name] = M{name: []string{"members", "project-readers"}}
+		mapping[name+"-admins"] = M{name: []string{"Owners"}}
+		root[name] = []string{"members", "project-readers"}
+	}
+	mapping["forgejo-admins"] = root
+	return mapping, nil
+}
+
 func tenants(a api, extra string) ([]string, error) {
 	path := dir + "/tenants"
 	raw, err := os.ReadFile(path)
@@ -87,7 +133,7 @@ func tenants(a api, extra string) ([]string, error) {
 		names = []string{"acme"}
 	}
 	if extra != "" {
-		if !label.MatchString(extra) || extra == "qlab" || extra == "administrators" || extra == "forgejo-admins" {
+		if !label.MatchString(extra) || extra == "qlab" || extra == "administrators" || strings.HasSuffix(extra, "-admins") {
 			return nil, errors.New("invalid or reserved tenant name")
 		}
 		exists := false
@@ -107,8 +153,10 @@ func tenants(a api, extra string) ([]string, error) {
 	if err = save(path, []byte(strings.Join(names, " ")+"\n")); err != nil {
 		return nil, err
 	}
-	mapping := M{"administrators": M{"qlab": []string{"administrators"}}}
-	root := M{}
+	mapping, err := tenantRoles(names)
+	if err != nil {
+		return nil, err
+	}
 	for _, name := range names {
 		if _, err = a.org(name, "members", []string{"deployments", "publications", "network"}); err != nil {
 			return nil, err
@@ -118,10 +166,10 @@ func tenants(a api, extra string) ([]string, error) {
 				return nil, err
 			}
 		}
-		mapping[name] = M{name: []string{"members"}}
-		root[name] = []string{"members"}
+		if err = a.projectReaders(name); err != nil {
+			return nil, err
+		}
 	}
-	mapping["forgejo-admins"] = root
 	b, err := json.Marshal(mapping)
 	if err != nil {
 		return nil, err

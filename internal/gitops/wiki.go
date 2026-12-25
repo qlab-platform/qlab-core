@@ -35,6 +35,7 @@ func (a api) wiki() error {
 		} else if err == nil {
 			// Migrate only unedited pages from the previous release.
 			original := map[string][]string{
+				"Users":       {"8cd1829b31c940b8da431adf30d013c4c08f681c6bd50853c1d518645fac9859"},
 				"Resources":   {"f278b8ae83b6738cad0168e2a6bf50e9b0cd4e8a765adafa09dd0bb9c8caf1b2", "5186cd9a4f162ecccb19318ea842c614bc11f4336ad965e991ba3ecbb268a210"},
 				"Network":     {"3dbb9962e8faf7a714fcf36bf22620fbdf3e0937a99b28f5b9a163f4c082eb81"},
 				"Home":        {"8875053f93a385a47ce9e42dadf744bc0148120ac80b049af50f87981c72ad2f", "77a2697d4b6dc2ec0138dc39c6f083ccaaa4de1dbb5e8dc5e354aaf78d8b1aeb", "a543c5db2d160ec9cf036f355a850a07fa4617c288e478d92857edc095378cf5", "3f1a5dcaf3bf62ec01a6b91cf113d9f7d4eab9f004e7b0b09dd256345fb96424"},
