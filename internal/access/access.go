@@ -203,6 +203,12 @@ func ValidateDomain(domain string) error {
 	}
 	return nil
 }
+
+// Forgejo renders this fragment in the desktop and mobile navigation.
+func forgejoLinks(domain string) []byte {
+	return []byte(`{{if .IsSigned}}<a class="item" href="https://envs.self.` + domain + `/" target="_blank" rel="noopener noreferrer">Environments &amp; Secrets</a>{{end}}`)
+}
+
 func Apply(domain, path string) error {
 	if err := ValidateDomain(domain); err != nil {
 		return err
@@ -271,7 +277,11 @@ func Apply(domain, path string) error {
 	if err = object("ConfigMap", "auth-ca", "qlab-git", map[string][]byte{"ca.crt": s.CA}, ""); err != nil {
 		return err
 	}
-	b, err := render(stack, map[string]any{"Domain": domain, "Routes": routes, "Traefik": string(ip), "Hash": fmt.Sprintf("%x", sha256.Sum256(append(conf, users...)))})
+	links := forgejoLinks(domain)
+	if err = object("ConfigMap", "forgejo-navigation", "qlab-git", map[string][]byte{"extra_links.tmpl": links}, ""); err != nil {
+		return err
+	}
+	b, err := render(stack, map[string]any{"NavigationHash": fmt.Sprintf("%x", sha256.Sum256(links)), "Domain": domain, "Routes": routes, "Traefik": string(ip), "Hash": fmt.Sprintf("%x", sha256.Sum256(append(conf, users...)))})
 	if err != nil {
 		return err
 	}

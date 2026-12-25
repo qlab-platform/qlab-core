@@ -1,17 +1,17 @@
 # Приватные образы и Forgejo Actions
 
-Registry доступен на том же HTTPS-адресе, что и Forgejo. Для базового домена `qlab.test` используйте `git.qlab.test`. Пакеты принадлежат [организации Acme](/acme/-/packages). Участники с правом записи могут публиковать образы. Доступ к образам разделяется по организациям, внутри одной организации разработчики могут прочитать образы друг друга.
+Registry доступен на том же HTTPS-адресе, что и Forgejo. Для базового домена `{{DOMAIN}}` используйте `git.{{DOMAIN}}`. Пакеты принадлежат [организации Acme](/acme/-/packages). Участники с правом записи могут публиковать образы. Доступ к образам разделяется по организациям, внутри одной организации разработчики могут прочитать образы друг друга.
 
 ## Загрузить образ
 
-1. Убедитесь, что Docker daemon разрешает имя git.qlab.test в адрес VM и доверяет лабораторному CA. На машине разработчика настройки браузера не распространяются на Docker. Для получения открытого сертификата выполните `multipass exec qlab-full -- sudo cat /etc/qlab/access-ca.crt > ca.crt`. Установите сертификат для registry в вашей среде Docker. Для Linux это обычно /etc/docker/certs.d/git.qlab.test/ca.crt.
+1. Убедитесь, что Docker daemon разрешает имя git.{{DOMAIN}} в адрес VM и доверяет лабораторному CA. На машине разработчика настройки браузера не распространяются на Docker. Для получения открытого сертификата выполните `multipass exec qlab-full -- sudo cat /etc/qlab/access-ca.crt > ca.crt`. Установите сертификат для registry в вашей среде Docker. Для Linux это обычно /etc/docker/certs.d/git.{{DOMAIN}}/ca.crt.
 2. Создайте [токен Forgejo](/user/settings/applications) с областью `write:package`. При входе укажите логин Forgejo и введите токен в приглашении пароля. Не сохраняйте токен в Git или Dockerfile.
 3. В каталоге с Dockerfile выполните команды ниже. Образ должен поддерживать архитектуру узла k3s и запуск от UID 101.
 
 ```sh
-docker login git.qlab.test
-docker build -t git.qlab.test/acme/backend:1.0 .
-docker push git.qlab.test/acme/backend:1.0
+docker login git.{{DOMAIN}}
+docker build -t git.{{DOMAIN}}/acme/backend:1.0 .
+docker push git.{{DOMAIN}}/acme/backend:1.0
 ```
 
 ## Выкатить приложение
@@ -19,12 +19,12 @@ docker push git.qlab.test/acme/backend:1.0
 В [acme/deployments](/acme/deployments) укажите в apps/backend.yaml
 
 ```yaml
-image: git.qlab.test/acme/backend:1.0
+image: git.{{DOMAIN}}/acme/backend:1.0
 port: 8080
 replicas: 1
 ```
 
-[Подтвердите PR с ролью deployments](Deployment). Для воспроизводимой поставки используйте digest из docker push в формате `git.qlab.test/acme/backend@sha256:…`. Публикация нового содержимого под старым тегом сама по себе не перезапускает Pod. Смените тег или digest в Git.
+[Подтвердите PR с ролью deployments](Deployment). Для воспроизводимой поставки используйте digest из docker push в формате `git.{{DOMAIN}}/acme/backend@sha256:…`. Публикация нового содержимого под старым тегом сама по себе не перезапускает Pod. Смените тег или digest в Git.
 
 Bootstrap настраивает доверие containerd к CA конкретного registry и создаёт Secret qlab-registry с правами чтения. Для локальных образов плагин автоматически указывает imagePullSecrets и Always. Секрет не монтируется в приложение. Приложение Acme не может указать локальный образ другого тенанта. Внешние образы не получают этот секрет. Извлечение образа выполняется узлом и не требует egress из Pod.
 

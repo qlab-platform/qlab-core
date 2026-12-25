@@ -45,3 +45,17 @@ func TestRejectPlaintext(t *testing.T) {
 		}
 	}
 }
+
+func TestForgejoNavigation(t *testing.T) {
+	links := string(forgejoLinks("lab.example.org"))
+	if !strings.Contains(links, `>Environments &amp; Secrets</a>`) || strings.Contains(links, "svg") || !strings.Contains(links, `href="https://envs.self.lab.example.org/"`) || !strings.HasPrefix(links, "{{if .IsSigned}}") {
+		t.Fatal(links)
+	}
+	manifest, err := render(stack, map[string]any{"Domain": "lab.example.org", "Routes": []route{}, "Traefik": "10.0.0.1", "Hash": "auth", "NavigationHash": "menu-version"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(manifest), `qlab/navigation: "menu-version"`) || !strings.Contains(string(manifest), "/var/lib/gitea/custom/templates/custom/extra_links.tmpl") {
+		t.Fatal("missing menu mount or rollout annotation")
+	}
+}

@@ -7,7 +7,7 @@ application: hello
 visibility: private
 ```
 
-[Подтвердите PR с ролью publications](Deployment). Для Traefik вручную добавлять порты не нужно. Перед публикацией public проверьте [доступ к другим приложениям](Network). После слияния в main Argo CD настроит Traefik. При базовом домене `qlab.test` адрес будет [https://shop.acme.apps.qlab.test](https://shop.acme.apps.qlab.test). Имя файла задаёт первую часть адреса. Тенант определяется по репозиторию, а базовый домен берётся из установки QLab. Маршрут ведёт к Service `app-hello` в namespace `tenant-acme`.
+[Подтвердите PR с ролью publications](Deployment). Для Traefik вручную добавлять порты не нужно. Перед публикацией public проверьте [доступ к другим приложениям](Network). После слияния в main Argo CD настроит Traefik. При базовом домене `{{DOMAIN}}` адрес будет [https://shop.acme.apps.{{DOMAIN}}](https://shop.acme.apps.{{DOMAIN}}). Имя файла задаёт первую часть адреса. Тенант определяется по репозиторию, а базовый домен берётся из установки QLab. Маршрут ведёт к Service `app-hello` в namespace `tenant-acme`.
 
 | visibility | Доступ |
 | --- | --- |
@@ -26,11 +26,12 @@ visibility: none
 
 ## Проверка с Mac
 
-Для локального стенда укажите IP из `multipass list`. Пример для VM qlab-full
+Пример для VM qlab-full
 
 ```sh
 multipass exec qlab-full -- sudo cat /etc/qlab/apps-ca.crt > apps-ca.crt
-curl --cacert apps-ca.crt --resolve shop.acme.apps.qlab.test:443:192.168.252.13 -i https://shop.acme.apps.qlab.test/
+ip=$(multipass exec qlab-full -- hostname -I | awk '{print $1}')
+curl --cacert apps-ca.crt --resolve shop.acme.apps.{{DOMAIN}}:443:$ip -i https://shop.acme.apps.{{DOMAIN}}/
 ```
 
 Для nginx в public ожидается 200. В internal и private браузер без сессии будет направлен на вход. Для none ожидается отсутствие Ingress. HTTP 503 может означать, что приложение ещё не готово.

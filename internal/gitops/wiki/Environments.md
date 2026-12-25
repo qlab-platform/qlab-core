@@ -1,6 +1,6 @@
 # Переменные, секреты и деплой
 
-На стенде qlab.test откройте [QLab Apps](https://envs.self.qlab.test/) и войдите через Authelia. Для другого домена замените qlab.test. Нужна [локальная роль](Access) в выбранном тенанте. В Acme адрес shop.acme.apps.qlab.test может указывать на приложение hello. Выбирайте имя из apps, а не имя маршрута.
+Откройте [Environments & Secrets](https://envs.self.{{DOMAIN}}/) и войдите через Authelia. Нужна [локальная роль](Access) в выбранном тенанте. В Acme адрес shop.acme.apps.{{DOMAIN}} может указывать на приложение hello. Выбирайте имя из apps, а не имя маршрута.
 
 ## Переменные
 
