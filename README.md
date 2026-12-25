@@ -39,6 +39,17 @@ sudo k3s kubectl -n tenant-acme get cep,cnp
 
 При сбое миграции восстановите снимок целиком. [Примеры разрешений по именам](internal/gitops/wiki/Network.md).
 
+## Образы и CI
+
+[Forgejo Container Registry и тестовый runner](internal/gitops/wiki/Registry.md) работают через git.<домен>. При обновлении запустите `sudo ./bootstrap install qlab.test` со своим доменом. Bootstrap делает организации тенантов приватными, создаёт изолированные учётные записи qlpull-<тенант> и настраивает узел k3s. Резервируйте /etc/qlab/gitops вместе с данными Forgejo. Для узла добавляется запись в /etc/hosts и шаблон cloud-init. Для containerd настраивается CA в registries.yaml и certs.d. При конфликте с внешней конфигурацией установка останавливается.
+
+```sh
+make multipass-registry VM=qlab-full TENANT=acme
+make multipass-actions VM=qlab-full TENANT=acme
+```
+
+Диагностический runner работает только во время теста в отдельном Pod qlab-ci. Проверка не выполняет произвольную сборку образов. Используйте один и тот же тип архитектуры для хоста сборки и Multipass.
+
 ## GitOps и Forgejo Wiki
 
 Для полной установки выполните `sudo ./bootstrap install qlab.test`. Эта команда включает GitOps. Для обновления старого стенда с администратором используйте эту же команду, чтобы обновить и Authelia. Для повторного применения только GitOps используйте `sudo ./bootstrap gitops`. Поддерживается одноузловой лабораторный K3s.

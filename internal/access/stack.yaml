@@ -150,6 +150,9 @@ spec:
         env:
         - {name: SSL_CERT_FILE, value: /trust/ca.crt}
         - {name: FORGEJO__server__ROOT_URL, value: "https://git.{{.Domain}}/"}
+        - {name: FORGEJO__packages__ENABLED, value: "true"}
+        - {name: FORGEJO__packages__LIMIT_TOTAL_OWNER_SIZE, value: "1073741824"}
+        - {name: FORGEJO__actions__ENABLED, value: "true"}
         - {name: FORGEJO__server__DISABLE_SSH, value: "true"}
         - {name: FORGEJO__security__INSTALL_LOCK, value: "true"}
         - {name: FORGEJO__service__DISABLE_REGISTRATION, value: "false"}

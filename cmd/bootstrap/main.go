@@ -52,7 +52,7 @@ func run() error {
 		if len(os.Args) == 4 {
 			path = os.Args[3]
 		}
-	} else if (action == "prepare-cilium" && len(os.Args) == 2) || (action == "gitops" && len(os.Args) == 2) || (action == "tenant" && len(os.Args) == 3) {
+	} else if (action == "actions-test" && len(os.Args) == 4) || (action == "prepare-cilium" && len(os.Args) == 2) || (action == "gitops" && len(os.Args) == 2) || (action == "tenant" && len(os.Args) == 3) {
 	} else if !valid(action) || (len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) {
 		return errors.New(usage)
 	}
@@ -87,6 +87,9 @@ func run() error {
 	changes, err := base.Plan(root)
 	if err != nil {
 		return err
+	}
+	if action == "actions-test" {
+		return gitops.ActionsTest(os.Args[2], os.Args[3])
 	}
 	if action == "prepare-cilium" {
 		return components.PrepareCilium()
@@ -157,4 +160,4 @@ func run() error {
 
 func valid(s string) bool { return s == "plan" || s == "apply" || s == "check" }
 
-const usage = "usage: bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | prepare-cilium | tenant NAME"
+const usage = "usage: bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | actions-test TENANT RUNNER | prepare-cilium | tenant NAME"

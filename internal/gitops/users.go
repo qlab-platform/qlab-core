@@ -50,7 +50,7 @@ func merge(data []byte, admin User) (Directory, error) {
 	emails := map[string]bool{strings.ToLower(admin.Email): true}
 	for name, u := range d.Users {
 		a, err := mail.ParseAddress(u.Email)
-		if !login.MatchString(name) || name == "administrator" || name == "qlab-reserved" || name == bot || strings.Contains(name, "..") || err != nil || a.Address != u.Email || emails[strings.ToLower(u.Email)] || strings.TrimSpace(u.Display) == "" || !validHash(u.Password) {
+		if !login.MatchString(name) || name == "administrator" || name == "qlab-reserved" || name == bot || strings.HasPrefix(name, "qlpull-") || strings.Contains(name, "..") || err != nil || a.Address != u.Email || emails[strings.ToLower(u.Email)] || strings.TrimSpace(u.Display) == "" || !validHash(u.Password) {
 			return d, errors.New("invalid login, email, displayname or Argon2id hash in users.yaml")
 		}
 		emails[strings.ToLower(u.Email)] = true

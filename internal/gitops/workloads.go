@@ -37,6 +37,14 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 		sec := M{"allowPrivilegeEscalation": false, "capabilities": M{"drop": []string{"ALL"}}}
 		container := M{"name": "app", "image": cfg.Image, "ports": []M{{"containerPort": cfg.Port, "name": "http"}}, "securityContext": sec, "resources": res}
 		pod := M{"automountServiceAccountToken": false, "enableServiceLinks": false, "securityContext": M{"runAsNonRoot": true, "runAsUser": 101, "seccompProfile": M{"type": "RuntimeDefault"}}, "containers": []M{container}}
+		local, err := registryImage(domain, tenant, cfg.Image)
+		if err != nil {
+			return nil, err
+		}
+		if local {
+			container["imagePullPolicy"] = "Always"
+			pod["imagePullSecrets"] = []M{{"name": pullSecret}}
+		}
 		deployment := object("apps/v1", "Deployment", ns, app, M{"replicas": *cfg.Replicas, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels}, "spec": pod}})
 		service := object("v1", "Service", ns, app, M{"selector": labels, "ports": []M{{"name": "http", "port": 80, "targetPort": cfg.Port}}})
 		return []M{deployment, service}, nil
@@ -75,7 +83,7 @@ func generateWorkloads(app string) error {
 		}
 
 		var domain []byte
-		if kind == "network" || kind == "publications" {
+		if kind != "resources" {
 			data, err := os.ReadFile("/seed/domain")
 			if err != nil {
 				return err

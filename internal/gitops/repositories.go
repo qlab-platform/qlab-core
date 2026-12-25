@@ -7,6 +7,8 @@ import (
 	"gopkg.in/yaml.v3"
 	"os"
 	"strconv"
+	"strings"
+	"time"
 )
 
 func (a api) ensure(path, post string, body M) error {
@@ -26,7 +28,11 @@ func (a api) file(slug, name, content string) error {
 }
 func (a api) org(org, team string, names []string) (string, error) {
 	path := "/orgs/" + org
-	if err := a.ensure(path, "/orgs", M{"username": org, "visibility": "public"}); err != nil {
+	visibility := "private"
+	if org == "qlab" {
+		visibility = "public"
+	}
+	if err := a.ensure(path, "/orgs", M{"username": org, "visibility": visibility}); err != nil {
 		return "", err
 	}
 	// Do not write a user directory into an unrelated organization.
@@ -183,6 +189,20 @@ func Install(extra string) error {
 	a, err := connect()
 	if err != nil {
 		return err
+	}
+	if err = registryNode(strings.TrimPrefix(a.url, "https://")); err != nil {
+		return err
+	}
+	// Endpoints may lag behind the Deployment rollout at Traefik.
+	for attempt := 0; attempt < 30; attempt++ {
+		err = a.call("GET", "/version", nil, nil)
+		if err == nil {
+			break
+		}
+		time.Sleep(time.Second)
+	}
+	if err != nil {
+		return fmt.Errorf("Forgejo ingress readiness: %w", err)
 	}
 	fmt.Println("Configuring Forgejo organizations and protected repositories")
 	if err = a.createRepos(); err != nil {

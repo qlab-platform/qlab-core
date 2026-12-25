@@ -14,6 +14,9 @@ func configureTenant(a api, name string) error {
 	if err := apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns}}); err != nil {
 		return err
 	}
+	if err := a.registry(name); err != nil {
+		return fmt.Errorf("registry %s: %w", name, err)
+	}
 	if err := appTLS(name, strings.TrimPrefix(a.url, "https://git.")); err != nil {
 		return err
 	}
