@@ -105,3 +105,64 @@ func metricPanel(id int, kind, title, query, legend, unit string, x, y, w, h int
 	}
 	return p
 }
+
+func selfDashboard() M {
+	d := overview("qlab", false)
+	d["uid"] = "qlab-self"
+	d["title"] = "QLab · qlab-self"
+	var panels []M
+	for i, v := range [][3]string{
+		{"CPU · ядра", "sum(qlab_self_cpu_cores)", "cores"},
+		{"Рабочая память", "sum(qlab_self_memory_bytes)", "bytes"},
+		{"Готовые Pod", "sum(qlab_self_pod_ready)", "short"},
+		{"Перезапуски за час", "sum(increase(qlab_self_restarts_total[1h]))", "short"},
+	} {
+		panels = append(panels, metricPanel(i+1, "stat", v[0], v[1], "", v[2], i*6, 0, 6, 4))
+	}
+	for i, v := range [][3]string{
+		{"CPU по сервисам", "sum by(app)(qlab_self_cpu_cores)", "cores"},
+		{"Память по сервисам", "sum by(app)(qlab_self_memory_bytes)", "bytes"},
+		{"CPU от лимита", "100 * sum by(app)(qlab_self_cpu_cores) / (sum by(app)(qlab_self_limits_cpu_cores) > 0)", "percent"},
+		{"Память от лимита", "100 * sum by(app)(qlab_self_memory_bytes) / (sum by(app)(qlab_self_limits_memory_bytes) > 0)", "percent"},
+		{"Запрошенные ядра CPU", "sum by(app)(qlab_self_requests_cpu_cores)", "cores"},
+		{"Запрошенная память", "sum by(app)(qlab_self_requests_memory_bytes)", "bytes"},
+		{"Не хватает реплик", "qlab_self_replicas_desired - qlab_self_replicas_ready", "short"},
+		{"Перезапуски за 15 минут", "sum by(app)(increase(qlab_self_restarts_total[15m]))", "short"},
+	} {
+		panels = append(panels, metricPanel(i+5, "timeseries", v[0], v[1], "{{app}}", v[2], i%2*12, 4+i/2*8, 12, 8))
+	}
+	panels = append(panels, metricPanel(13, "table", "Готовность Pod", "qlab_self_pod_ready", "", "short", 0, 36, 24, 9))
+	d["panels"] = panels
+	return d
+}
+func securityDashboard() M {
+	d := overview("qlab", false)
+	d["uid"] = "gateway-security"
+	d["title"] = "QLab · Безопасность"
+	var panels []M
+	for i, v := range [][3]string{
+		{"Неудачные входы SSH за 5 минут", "qlab_gateway_ssh_failed", "short"},
+		{"Входы по ключу за 5 минут", "qlab_gateway_ssh_accepted", "short"},
+		{"Пакеты, отклонённые firewall", "rate(qlab_gateway_firewall_drops[5m])", "pps"},
+		{"Входы Authelia · ошибки за 5 минут", "increase(qlab_gateway_auth_failed_total[5m])", "short"},
+		{"Неизвестный Host или SNI за 5 минут", "increase(qlab_gateway_rejected_total[5m])", "short"},
+		{"Ограниченные запросы за 5 минут", "increase(qlab_gateway_limited_total[5m])", "short"},
+		{"Доступность туннеля", "qlab_gateway_up", "short"},
+		{"Сертификаты · до истечения", "(qlab_gateway_cert_expiry_seconds-time())/86400", "d"},
+		{"Изменения конфигурации за час", "increase(qlab_gateway_policy_changes_total[1h])", "short"},
+		{"Трафик в кластер", "rate(qlab_gateway_rx_bytes[5m])", "Bps"},
+		{"Активные оповещения", "ALERTS{alertstate=\"firing\"}", "short"},
+		{"Проверка HTTPS с VPS", "qlab_gateway_https_up", "short"},
+	} {
+		legend := "{{gateway}}"
+		if i == 7 {
+			legend += " · {{host}}"
+		}
+		if i == 10 {
+			legend = "{{alertname}}"
+		}
+		panels = append(panels, metricPanel(i+1, "timeseries", v[0], v[1], legend, v[2], i%2*12, i/2*7, 12, 7))
+	}
+	d["panels"] = panels
+	return d
+}

@@ -24,6 +24,10 @@ func main() {
 func run() error {
 	if len(os.Args) == 2 {
 		switch os.Args[1] {
+		case "notify-security":
+			return gitops.NotifySecurity()
+		case "control-gateway":
+			return gitops.ControlEdge()
 		case "serve-gateway":
 			return gitops.ServeGateway()
 		case "grafana-sync":

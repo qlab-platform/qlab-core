@@ -38,15 +38,16 @@ type edgeTunnel struct {
 	servers []*http.Server
 }
 type edgeTarget struct {
-	host     string
-	gateways []string
-	platform bool
+	Host     string
+	Gateways []string
+	Platform bool
 }
 type edgeTable struct {
 	routes  map[string]edgeTarget
 	expires time.Time
 }
 type edgeServer struct {
+	audit   edgeAudit
 	mu      sync.RWMutex
 	tunnels map[string]*edgeTunnel
 	table   atomic.Pointer[edgeTable]
@@ -62,7 +63,7 @@ func (s *edgeServer) lookup(name string, n edgeNode, host string) (edgeTarget, b
 		return edgeTarget{}, false
 	}
 	t, ok := table.routes[host]
-	return t, ok && (t.platform && n.Platform || !t.platform && n.Publications) && (len(t.gateways) == 0 || slices.Contains(t.gateways, name))
+	return t, ok && (t.Platform && n.Platform || !t.Platform && n.Publications) && (len(t.Gateways) == 0 || slices.Contains(t.Gateways, name))
 }
 
 func (s *edgeServer) routes(a api, tenants []string) (map[string]edgeTarget, error) {
@@ -70,7 +71,7 @@ func (s *edgeServer) routes(a api, tenants []string) (map[string]edgeTarget, err
 	out := map[string]edgeTarget{}
 	for _, prefix := range []string{"git.", "auth.", "grafana.self.", "envs.self."} {
 		h := prefix + base
-		out[h] = edgeTarget{host: h, platform: true}
+		out[h] = edgeTarget{Host: h, Platform: true}
 	}
 	claimed := map[string]string{}
 	for _, tenant := range tenants {
@@ -104,7 +105,7 @@ func (s *edgeServer) routes(a api, tenants []string) (map[string]edgeTarget, err
 				return nil, err
 			}
 			host := name + "." + tenant + ".apps." + base
-			target := edgeTarget{host: p.origin(host), gateways: p.Gateways}
+			target := edgeTarget{Host: p.origin(host), Gateways: p.Gateways}
 			if p.DefaultDomain == nil || *p.DefaultDomain {
 				out[host] = target
 			}
@@ -142,6 +143,7 @@ func (s *edgeServer) handler(name string, n edgeNode) http.Handler {
 		}
 		t, ok := s.lookup(name, n, host)
 		if !ok || r.TLS != nil && !strings.EqualFold(host, r.TLS.ServerName) {
+			s.audit.rejected.Add(1)
 			http.Error(w, "unknown route", 421)
 			return
 		}
@@ -149,7 +151,13 @@ func (s *edgeServer) handler(name string, n edgeNode) http.Handler {
 			redirect.ServeHTTP(w, r)
 			return
 		}
-		r.Host = t.host
+		if !s.audit.allow(r.RemoteAddr, t.Host == "auth."+s.domain && r.URL.Path == "/api/firstfactor", time.Now().Unix()) {
+			s.audit.limited.Add(1)
+			w.Header().Set("Retry-After", "10")
+			http.Error(w, "rate limit", 429)
+			return
+		}
+		r.Host = t.Host
 		s.proxy.ServeHTTP(w, r)
 	})
 }
@@ -195,6 +203,7 @@ func (s *edgeServer) start(name string, n edgeNode) (*edgeTunnel, error) {
 			cfg.NextProtos = []string{"h2", "http/1.1", acme.ALPNProto}
 			cfg.GetCertificate = func(ch *tls.ClientHelloInfo) (*tls.Certificate, error) {
 				if _, ok := s.lookup(name, n, strings.ToLower(ch.ServerName)); !ok {
+					s.audit.rejected.Add(1)
 					return nil, errors.New("host not published")
 				}
 				return s.certs.GetCertificate(ch)
@@ -214,42 +223,6 @@ func (s *edgeServer) ready() bool {
 	tbl := s.table.Load()
 	return tbl != nil && time.Now().Before(tbl.expires)
 }
-func (s *edgeServer) reconcile(a api, names []string) error {
-	nodes, err := a.nodes()
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	for id, t := range s.tunnels {
-		if nodes[id] != t.node {
-			delete(s.tunnels, id)
-			go t.close()
-		}
-	}
-	s.mu.Unlock()
-	routes, err := s.routes(a, names)
-	if err != nil {
-		return err
-	}
-	s.table.Store(&edgeTable{routes, time.Now().Add(2 * time.Minute)})
-	for name, n := range nodes {
-		s.mu.RLock()
-		existing := s.tunnels[name]
-		s.mu.RUnlock()
-		if !n.Enabled || existing != nil {
-			continue
-		}
-		t, e := s.start(name, n)
-		if e != nil {
-			return e
-		}
-		s.mu.Lock()
-		s.tunnels[name] = t
-		s.mu.Unlock()
-		fmt.Println("gateway connected to transport", name)
-	}
-	return nil
-}
 func (s *edgeServer) metrics(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	items := map[string]*edgeTunnel{}
@@ -259,6 +232,7 @@ func (s *edgeServer) metrics(w http.ResponseWriter, r *http.Request) {
 	s.mu.RUnlock()
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	for name, t := range items {
+		s.auditMetrics(w, name)
 		raw, err := t.dev.IpcGet()
 		if err != nil {
 			continue
@@ -288,7 +262,7 @@ func (s *edgeServer) metrics(w http.ResponseWriter, r *http.Request) {
 			var data map[string]uint64
 			if json.NewDecoder(io.LimitReader(c, 2048)).Decode(&data) == nil {
 				fmt.Fprintf(w, "qlab_gateway_rtt_seconds{gateway=%q} %g\n", name, latency)
-				for _, key := range []string{"cpu_ticks", "idle_ticks", "ram_used", "ram_total", "disk_free", "disk_total", "connections"} {
+				for _, key := range []string{"cpu_ticks", "idle_ticks", "ram_used", "ram_total", "disk_free", "disk_total", "connections", "ssh_failed", "ssh_accepted", "firewall_drops", "https_up"} {
 					if v, ok := data[key]; ok {
 						fmt.Fprintf(w, "qlab_gateway_%s{gateway=%q} %d\n", key, name, v)
 					}
@@ -327,9 +301,11 @@ func (s *edgeServer) dialACME(ctx context.Context, network, address string) (net
 	return nil, errors.New("ACME gateway unreachable")
 }
 func ServeGateway() error {
-	a, names, err := watcherAPI("reader")
-	if err != nil {
-		return err
+	name := os.Getenv("QLAB_GATEWAY")
+	var peer edgeNode
+	raw, err := os.ReadFile("/run/qlab/peer")
+	if err != nil || !label.MatchString(name) || json.Unmarshal(raw, &peer) != nil || !peer.valid() {
+		return errors.New("invalid pinned gateway")
 	}
 	root := os.Getenv("CREDENTIALS_DIRECTORY") + "/"
 	key, err := os.ReadFile(root + "key")
@@ -347,7 +323,7 @@ func ServeGateway() error {
 	if err != nil || net.ParseIP(string(ip)) == nil {
 		return errors.New("invalid ingress")
 	}
-	s := &edgeServer{domain: strings.TrimPrefix(a.url, "https://git."), key: key, tunnels: map[string]*edgeTunnel{}}
+	s := &edgeServer{domain: os.Getenv("QLAB_DOMAIN"), key: key, tunnels: map[string]*edgeTunnel{}}
 	s.proxy = &httputil.ReverseProxy{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: 6 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(string(ip), "443"))
 	}, ResponseHeaderTimeout: 60 * time.Second, IdleConnTimeout: 90 * time.Second}, Rewrite: func(p *httputil.ProxyRequest) {
@@ -361,6 +337,13 @@ func ServeGateway() error {
 		}
 		p.SetXForwarded()
 	}}
+	s.proxy.ModifyResponse = func(res *http.Response) error {
+		if res.Request.URL.Host == "auth."+s.domain && res.Request.URL.Path == "/api/firstfactor" && res.StatusCode >= 400 {
+			s.audit.failed.Add(1)
+		}
+		return nil
+	}
+	go s.accountURI()
 	s.certs = &autocert.Manager{Prompt: autocert.AcceptTOS, Cache: autocert.DirCache("/cache"), HostPolicy: func(ctx context.Context, host string) error {
 		tbl := s.table.Load()
 		if tbl != nil && time.Now().Before(tbl.expires) {
@@ -379,10 +362,10 @@ func ServeGateway() error {
 	})
 	go func() {
 		for {
-			if err := s.reconcile(a, names); err != nil {
+			if err := s.refreshPeer(name, peer); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 			}
-			time.Sleep(20 * time.Second)
+			time.Sleep(4 * time.Second)
 		}
 	}()
 	return (&http.Server{Addr: ":9103", Handler: mux, ReadHeaderTimeout: 5 * time.Second}).ListenAndServe()

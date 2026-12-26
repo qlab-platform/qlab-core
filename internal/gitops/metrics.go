@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	corev1 "k8s.io/api/core/v1"
 	"net/http"
 	"os"
 	"strings"
@@ -39,6 +40,12 @@ func ServeMetrics(tenant string) error {
 		var err error
 		if tenant == "qlab" {
 			text, err = clusterMetrics(ctx, client)
+			if err == nil {
+				part, e := namespaceMetrics(ctx, client, selfNS, "self")
+				if e == nil {
+					text += part
+				}
+			}
 			for _, t := range strings.Fields(os.Getenv("QLAB_TENANTS")) {
 				if err != nil {
 					break
@@ -69,7 +76,9 @@ type metricItems struct {
 }
 
 func metrics(ctx context.Context, c kubernetes.Interface, tenant string) (string, error) {
-	ns := "tenant-" + tenant
+	return namespaceMetrics(ctx, c, "tenant-"+tenant, tenant)
+}
+func namespaceMetrics(ctx context.Context, c kubernetes.Interface, ns, tenant string) (string, error) {
 	deps, err := c.AppsV1().Deployments(ns).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return "", err
@@ -98,6 +107,14 @@ func metrics(ctx context.Context, c kubernetes.Interface, tenant string) (string
 			app = p.Name
 		}
 		apps[p.Name] = app
+		if ns == selfNS {
+			for _, container := range p.Spec.Containers {
+				for kind, res := range map[string]map[corev1.ResourceName]resource.Quantity{"requests": container.Resources.Requests, "limits": container.Resources.Limits} {
+					cpu, mem := res["cpu"], res["memory"]
+					fmt.Fprintf(&out, "qlab_%s_cpu_cores{app=%q,pod=%q,container=%q} %g\nqlab_%s_memory_bytes{app=%q,pod=%q,container=%q} %d\n", kind, app, p.Name, container.Name, cpu.AsApproximateFloat64(), kind, app, p.Name, container.Name, mem.Value())
+				}
+			}
+		}
 		ready := 0
 		for _, condition := range p.Status.Conditions {
 			if condition.Type == "Ready" && condition.Status == "True" {
@@ -115,7 +132,7 @@ func metrics(ctx context.Context, c kubernetes.Interface, tenant string) (string
 	var list metricItems
 	if err != nil || json.Unmarshal(raw, &list) != nil {
 		fmt.Fprintf(&out, "qlab_metrics_available{tenant=%q} 0\n", tenant)
-		return out.String(), nil
+		return formatNamespace(ns, out.String()), nil
 	}
 	fmt.Fprintf(&out, "qlab_metrics_available{tenant=%q} 1\n", tenant)
 	for _, p := range list.Items {
@@ -132,7 +149,7 @@ func metrics(ctx context.Context, c kubernetes.Interface, tenant string) (string
 		}
 		fmt.Fprintf(&out, "qlab_cpu_cores{tenant=%q,app=%q,pod=%q} %g\nqlab_memory_bytes{tenant=%q,app=%q,pod=%q} %d\n", tenant, app, p.Metadata.Name, cores, tenant, app, p.Metadata.Name, memory)
 	}
-	return out.String(), nil
+	return formatNamespace(ns, out.String()), nil
 }
 
 func clusterMetrics(ctx context.Context, c kubernetes.Interface) (string, error) {
@@ -165,4 +182,19 @@ func clusterMetrics(ctx context.Context, c kubernetes.Interface) (string, error)
 		return "", errors.New("incomplete node metrics")
 	}
 	return fmt.Sprintf("qlab_cluster_cpu_cores %g\nqlab_cluster_cpu_capacity %g\nqlab_cluster_memory_bytes %d\nqlab_cluster_memory_capacity %d\n", usage, capacity, used, total), nil
+}
+
+func formatNamespace(ns, text string) string {
+	if ns != selfNS {
+		return text
+	}
+	// Keep self series out of tenant aggregates, including a tenant named self.
+	var out strings.Builder
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "qlab_") {
+			out.WriteString(strings.Replace(strings.Replace(line, "qlab_", "qlab_self_", 1), "tenant=\"self\"", "namespace=\"qlab-self\"", 1))
+			out.WriteByte('\n')
+		}
+	}
+	return out.String()
 }

@@ -3,6 +3,7 @@ package gitops
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,9 @@ import (
 	"sort"
 	"strings"
 )
+
+//go:embed security_rules.yml
+var securityRules string
 
 const grafana = "grafana"
 
@@ -43,12 +47,12 @@ func monApply(items ...M) error {
 	}
 	return nil
 }
-func metricsRole(name, tenant string) []M {
+func metricsRole(name, namespace string) []M {
 	const group = "rbac.authorization.k8s.io"
 	rules := []M{{"apiGroups": []string{""}, "resources": []string{"pods"}, "verbs": []string{"list"}}, {"apiGroups": []string{"metrics.k8s.io"}, "resources": []string{"pods"}, "verbs": []string{"list"}}, {"apiGroups": []string{"apps"}, "resources": []string{"deployments"}, "verbs": []string{"list"}}}
 	prefix := ""
-	meta := M{"name": name, "namespace": "tenant-" + tenant}
-	if tenant == "qlab" {
+	meta := M{"name": name, "namespace": namespace}
+	if namespace == "" {
 		prefix = "Cluster"
 		meta = M{"name": "qlab-node-metrics"}
 		rules = []M{{"apiGroups": []string{"", "metrics.k8s.io"}, "resources": []string{"nodes"}, "verbs": []string{"list"}}}
@@ -63,12 +67,15 @@ func installProm(image, tenant string, tenants []string) error {
 	if err := monApply(M{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": monMeta(name), "automountServiceAccountToken": false}); err != nil {
 		return err
 	}
-	targets := []string{tenant}
+	targets := []string{"tenant-" + tenant}
 	if tenant == "qlab" {
-		targets = append(targets, tenants...)
+		targets = []string{"", selfNS}
+		for _, id := range tenants {
+			targets = append(targets, "tenant-"+id)
+		}
 	}
-	for _, t := range targets {
-		if err := monApply(metricsRole(name, t)...); err != nil {
+	for _, ns := range targets {
+		if err := monApply(metricsRole(name, ns)...); err != nil {
 			return err
 		}
 	}
@@ -93,17 +100,26 @@ func installProm(image, tenant string, tenants []string) error {
 		"egress":           []M{{"toEntities": []string{"kube-apiserver", "host"}, "toPorts": []M{{"ports": []M{{"port": "6443", "protocol": "TCP"}}}}}},
 	})
 	if tenant == "qlab" {
-		if _, err := os.Stat(dir + "/edge.key"); err == nil {
+		policy["spec"].(M)["ingress"].([]M)[0]["fromEndpoints"] = []M{{"matchLabels": M{"app": grafana}}, {"matchLabels": M{"app": notifyName}}}
+		for i, edgeName := range deployedEdges() {
 			ip, err := kube(nil, "-n", selfNS, "get", "svc", edgeName, "-o", "jsonpath={.spec.clusterIP}")
 			if err != nil {
 				return err
 			}
-			cfg += "- job_name: gateway\n  static_configs:\n  - targets: ['" + string(ip) + ":9103']\n"
+			if i == 0 {
+				cfg += "- job_name: gateway\n  static_configs:\n"
+			}
+			cfg += "  - targets: ['" + string(ip) + ":9103']\n"
 			spec := policy["spec"].(M)
 			spec["egress"] = append(spec["egress"].([]M), M{"toEndpoints": []M{{"matchLabels": M{"app": edgeName}}}, "toPorts": []M{{"ports": []M{{"port": "9103", "protocol": "TCP"}}}}})
 		}
 	}
-	return monApply(policy, monPVC(name), monService(name, 9090), M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(name), "data": M{"prometheus.yml": cfg}}, monDeploy(name, 65534, []M{prom, exporter}, volumes, M{"serviceAccountName": name}, cfg))
+	files := M{"prometheus.yml": cfg}
+	if tenant == "qlab" {
+		files["prometheus.yml"] = cfg + "rule_files: ['/config/alerts.yml']\n"
+		files["alerts.yml"] = securityRules
+	}
+	return monApply(policy, monPVC(name), monService(name, 9090), M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(name), "data": files}, monDeploy(name, 65534, []M{prom, exporter}, volumes, M{"serviceAccountName": name}, files))
 }
 
 func persisted(name string) ([]byte, error) {
@@ -129,6 +145,9 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 		if err := installProm(image, t, tenants); err != nil {
 			return err
 		}
+	}
+	if err = deployNotifier(image); err != nil {
+		return err
 	}
 	host := "grafana.self." + state.Domain
 	edge, err := getPair(dir+"/grafana-tls.json", host, &ca)

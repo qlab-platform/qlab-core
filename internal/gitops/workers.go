@@ -78,10 +78,10 @@ func workerDeployment(name, image string, data map[string][]byte) M {
 func workerPolicy(name string) M {
 	// Forgejo is reached via its authenticated HTTPS endpoint on Traefik.
 	egress := []M{{"toEndpoints": []M{{"matchLabels": M{"k8s:io.kubernetes.pod.namespace": "kube-system", "k8s:app.kubernetes.io/name": "traefik"}}}, "toPorts": []M{{"ports": []M{{"port": "8443", "protocol": "TCP"}, {"port": "443", "protocol": "TCP"}}}}}}
-	if name == accessWorker {
+	if name == accessWorker || name == edgeControl {
 		egress = append(egress, M{"toEndpoints": []M{{"matchLabels": M{"k8s:io.kubernetes.pod.namespace": "kube-system", "k8s:k8s-app": "kube-dns"}}}, "toPorts": []M{{"ports": []M{{"port": "53", "protocol": "UDP"}, {"port": "53", "protocol": "TCP"}}}}})
 	}
-	if name == secretWorker {
+	if name == secretWorker || name == edgeControl {
 		egress = append(egress, M{"toEntities": []string{"kube-apiserver", "host"}, "toPorts": []M{{"ports": []M{{"port": "6443", "protocol": "TCP"}}}}})
 	}
 	return object("cilium.io/v2", "CiliumNetworkPolicy", selfNS, name, M{"endpointSelector": M{"matchLabels": M{"app": name}}, "ingress": []M{}, "egress": egress})

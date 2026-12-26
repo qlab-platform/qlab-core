@@ -1,0 +1,62 @@
+groups:
+- name: qlab-security
+  interval: 30s
+  rules:
+  - alert: GatewayDown
+    expr: qlab_gateway_up == 0 or up{job="gateway"} == 0
+    for: 2m
+    labels: {severity: critical}
+  - alert: GatewayHTTPSDown
+    expr: qlab_gateway_https_up == 0
+    for: 2m
+    labels: {severity: critical}
+  - alert: WireGuardStale
+    expr: time() - qlab_gateway_last_handshake_time_sec > 200
+    for: 1m
+    labels: {severity: critical}
+  - alert: GatewaySSHFailures
+    expr: qlab_gateway_ssh_failed >= 10
+    labels: {severity: warning}
+  - alert: GatewaySSHLogin
+    expr: qlab_gateway_ssh_accepted > 0
+    labels: {severity: info}
+  - alert: AutheliaLoginFailures
+    expr: increase(qlab_gateway_auth_failed_total[5m]) > 10
+    labels: {severity: warning}
+  - alert: GatewayRejected
+    expr: increase(qlab_gateway_rejected_total[5m]) > 200 or increase(qlab_gateway_limited_total[5m]) > 30
+    labels: {severity: warning}
+  - alert: GatewayCertificateExpiry
+    expr: qlab_gateway_cert_expiry_seconds - time() < 1209600
+    labels: {severity: critical}
+  - alert: GatewayConfigurationChanged
+    expr: increase(qlab_gateway_policy_changes_total[10m]) > 0
+    labels: {severity: info}
+  - alert: GatewayHighTraffic
+    expr: rate(qlab_gateway_rx_bytes[5m]) > 12500000 or rate(qlab_gateway_tx_bytes[5m]) > 12500000
+    for: 5m
+    labels: {severity: warning}
+  - alert: GatewayLowDisk
+    expr: qlab_gateway_disk_free / qlab_gateway_disk_total < 0.1
+    for: 5m
+    labels: {severity: warning}
+  - alert: QLabSelfUnavailable
+    expr: qlab_self_replicas_desired > qlab_self_replicas_ready
+    for: 3m
+    labels: {severity: critical}
+  - alert: QLabSelfMetricsMissing
+    expr: absent(qlab_self_metrics_available) or qlab_self_metrics_available == 0
+    for: 3m
+    labels: {severity: warning}
+  - alert: QLabSelfHighMemory
+    expr: sum by(app)(qlab_self_memory_bytes) / (sum by(app)(qlab_self_limits_memory_bytes) > 0) > 0.9
+    for: 5m
+    labels: {severity: warning}
+  - alert: QLabSelfHighCPU
+    expr: sum by(app)(qlab_self_cpu_cores) / (sum by(app)(qlab_self_limits_cpu_cores) > 0) > 0.9
+    for: 5m
+    labels: {severity: warning}
+  - alert: GatewayLatencyHigh
+    expr: qlab_gateway_rtt_seconds > 0.4
+    for: 5m
+    labels: {severity: warning}
