@@ -63,6 +63,9 @@ func configureTenant(a api, name string) error {
 			return err
 		}
 		if kind == "resources" {
+			if _, err := kube(nil, "-n", ns, "wait", "--for=create", "resourcequota/compute", "--timeout=2m"); err != nil {
+				return err
+			}
 			if _, err := kube(nil, "-n", ns, "wait", `--for=jsonpath={.spec.hard.requests\.storage}`, "resourcequota/compute", "--timeout=2m"); err != nil {
 				return err
 			}

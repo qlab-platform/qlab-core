@@ -5,22 +5,7 @@ func overview(tenant string, private bool) M {
 	ds := M{"type": "prometheus", "uid": "qlab-metrics"}
 	panels := []M{}
 	add := func(kind, title, query, legend, unit string, x, y, w, h int) {
-		target := M{"refId": "A", "expr": query, "legendFormat": legend, "datasource": ds, "range": kind == "timeseries", "instant": kind != "timeseries"}
-		defaults := M{"unit": unit, "color": M{"mode": "palette-classic"}, "noValue": "—"}
-		opts := M{"tooltip": M{"mode": "multi", "sort": "desc"}, "legend": M{"displayMode": "list", "placement": "bottom", "showLegend": true}}
-		p := M{"id": len(panels) + 1, "type": kind, "title": title, "gridPos": M{"x": x, "y": y, "w": w, "h": h}, "datasource": ds, "targets": []M{target}, "fieldConfig": M{"defaults": defaults, "overrides": []M{}}, "options": opts}
-		switch kind {
-		case "timeseries":
-			defaults["custom"] = M{"fillOpacity": 13, "lineWidth": 2, "showPoints": "never", "spanNulls": false}
-			defaults["min"] = 0
-		case "stat":
-			p["options"] = M{"colorMode": "value", "textMode": "value", "graphMode": "none", "reduceOptions": M{"calcs": []string{"lastNotNull"}, "values": false}}
-		case "table":
-			target["format"] = "table"
-			p["options"] = M{"showHeader": true, "cellHeight": "sm"}
-			p["transformations"] = []M{{"id": "organize", "options": M{"excludeByName": M{"Time": true, "__name__": true, "job": true, "instance": true}, "renameByName": M{"Value": "Готов (1/0)", "tenant": "Тенант", "app": "Приложение", "pod": "Pod"}}}}
-		}
-		panels = append(panels, p)
+		panels = append(panels, metricPanel(len(panels)+1, kind, title, query, legend, unit, x, y, w, h))
 	}
 	uid, title := "kubernetes", "Kubernetes · "+tenant
 	group := "app"
@@ -74,4 +59,49 @@ func overview(tenant string, private bool) M {
 	}
 	add("table", "Запущенные приложения и Pod", "qlab_pod_ready", "", "short", 0, row, 24, 9)
 	return M{"uid": uid, "title": title, "tags": []string{"qlab", "kubernetes"}, "schemaVersion": 41, "editable": true, "refresh": "30s", "timezone": "browser", "time": M{"from": "now-1h", "to": "now"}, "panels": panels}
+}
+
+func gatewayDashboard() M {
+	d := overview("qlab", false)
+	d["uid"] = "gateways"
+	d["title"] = "QLab · Gateways"
+	d["tags"] = []string{"qlab", "gateway"}
+	var panels []M
+	for i, v := range []struct{ title, expr, unit string }{
+		{"Доступность · 1 = онлайн", "qlab_gateway_up", "short"},
+		{"Задержка TCP через туннель", "qlab_gateway_rtt_seconds * 1000", "ms"},
+		{"Входящий трафик QLab", "rate(qlab_gateway_rx_bytes[3m])", "Bps"},
+		{"Исходящий трафик QLab", "rate(qlab_gateway_tx_bytes[3m])", "Bps"},
+		{"CPU на VPS", "100 * (1 - rate(qlab_gateway_idle_ticks[3m]) / rate(qlab_gateway_cpu_ticks[3m]))", "percent"},
+		{"Занятая память", "100 * qlab_gateway_ram_used / qlab_gateway_ram_total", "percent"},
+		{"Свободно на диске", "qlab_gateway_disk_free", "bytes"},
+		{"Соединения HAProxy", "qlab_gateway_connections", "short"},
+		{"С последнего рукопожатия", "time() - qlab_gateway_last_handshake_time_sec > 0", "s"},
+		{"Сбор метрик шлюзов", "up{job=\"gateway\"}", "short"},
+	} {
+		p := metricPanel(i+1, "timeseries", v.title, v.expr, "{{gateway}}", v.unit, (i%2)*12, i/2*7, 12, 7)
+		panels = append(panels, p)
+	}
+	d["panels"] = panels
+	return d
+}
+
+func metricPanel(id int, kind, title, query, legend, unit string, x, y, w, h int) M {
+	ds := M{"type": "prometheus", "uid": "qlab-metrics"}
+	target := M{"refId": "A", "expr": query, "legendFormat": legend, "datasource": ds, "range": kind == "timeseries", "instant": kind != "timeseries"}
+	defaults := M{"unit": unit, "color": M{"mode": "palette-classic"}, "noValue": "—"}
+	opts := M{"tooltip": M{"mode": "multi", "sort": "desc"}, "legend": M{"displayMode": "list", "placement": "bottom", "showLegend": true}}
+	p := M{"id": id, "type": kind, "title": title, "gridPos": M{"x": x, "y": y, "w": w, "h": h}, "datasource": ds, "targets": []M{target}, "fieldConfig": M{"defaults": defaults, "overrides": []M{}}, "options": opts}
+	switch kind {
+	case "timeseries":
+		defaults["custom"] = M{"fillOpacity": 13, "lineWidth": 2, "showPoints": "never", "spanNulls": false}
+		defaults["min"] = 0
+	case "stat":
+		p["options"] = M{"colorMode": "value", "textMode": "value", "graphMode": "none", "reduceOptions": M{"calcs": []string{"lastNotNull"}, "values": false}}
+	case "table":
+		target["format"] = "table"
+		p["options"] = M{"showHeader": true, "cellHeight": "sm"}
+		p["transformations"] = []M{{"id": "organize", "options": M{"excludeByName": M{"Time": true, "__name__": true, "job": true, "instance": true}, "renameByName": M{"Value": "Готов (1/0)", "tenant": "Тенант", "app": "Приложение", "pod": "Pod"}}}}
+	}
+	return p
 }

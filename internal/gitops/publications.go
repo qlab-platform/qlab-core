@@ -11,8 +11,11 @@ import (
 )
 
 type publication struct {
-	Application string
-	Visibility  string
+	Application   string
+	Visibility    string
+	Domains       []string
+	Gateways      []string
+	DefaultDomain *bool `yaml:"defaultDomain"`
 }
 
 func route(domain, tenant, name string, b []byte) ([]M, error) {
@@ -23,10 +26,13 @@ func route(domain, tenant, name string, b []byte) ([]M, error) {
 	if cfg.Visibility == "none" {
 		return nil, nil
 	}
+	if err := cfg.validateEdge(domain); err != nil {
+		return nil, err
+	}
 	if !label.MatchString(cfg.Application) {
 		return nil, errors.New("invalid application")
 	}
-	host := name + "." + tenant + ".apps." + domain
+	host := cfg.origin(name + "." + tenant + ".apps." + domain)
 	if domain == "" || len(validation.IsDNS1123Subdomain(host)) > 0 {
 		return nil, errors.New("invalid publication domain")
 	}
@@ -151,4 +157,13 @@ func middlewares(tenant string) error {
 		}
 	}
 	return nil
+}
+
+// The per-tenant wildcard also covers the reserved internal origin. Its
+// first label starts with a digit and cannot collide with user route names.
+func (p publication) origin(host string) string {
+	if p.DefaultDomain != nil && !*p.DefaultDomain {
+		return "0-edge-" + host
+	}
+	return host
 }

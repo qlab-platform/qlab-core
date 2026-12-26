@@ -92,6 +92,17 @@ func installProm(image, tenant string, tenants []string) error {
 		"ingress":          []M{{"fromEndpoints": []M{{"matchLabels": M{"app": grafana}}}, "toPorts": []M{{"ports": []M{{"port": "9090", "protocol": "TCP"}}}}}},
 		"egress":           []M{{"toEntities": []string{"kube-apiserver", "host"}, "toPorts": []M{{"ports": []M{{"port": "6443", "protocol": "TCP"}}}}}},
 	})
+	if tenant == "qlab" {
+		if _, err := os.Stat(dir + "/edge.key"); err == nil {
+			ip, err := kube(nil, "-n", selfNS, "get", "svc", edgeName, "-o", "jsonpath={.spec.clusterIP}")
+			if err != nil {
+				return err
+			}
+			cfg += "- job_name: gateway\n  static_configs:\n  - targets: ['" + string(ip) + ":9103']\n"
+			spec := policy["spec"].(M)
+			spec["egress"] = append(spec["egress"].([]M), M{"toEndpoints": []M{{"matchLabels": M{"app": edgeName}}}, "toPorts": []M{{"ports": []M{{"port": "9103", "protocol": "TCP"}}}}})
+		}
+	}
 	return monApply(policy, monPVC(name), monService(name, 9090), M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(name), "data": M{"prometheus.yml": cfg}}, monDeploy(name, 65534, []M{prom, exporter}, volumes, M{"serviceAccountName": name}, cfg))
 }
 

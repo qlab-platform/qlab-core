@@ -234,7 +234,10 @@ func (g dashboardAPI) syncOrg(t string, users []grafUser, d Directory, local gra
 	if t != "qlab" {
 		return g.ensureDashboard(t, true)
 	}
-	return nil
+	if err := g.request("GET", "/dashboards/uid/gateways", nil, nil); err != notFound {
+		return err
+	}
+	return g.request("POST", "/dashboards/db", M{"dashboard": gatewayDashboard(), "folderUid": "public", "overwrite": false}, nil)
 }
 func (g dashboardAPI) ensureFolder(uid, title string) error {
 	err := g.request("GET", "/folders/"+uid, nil, nil)

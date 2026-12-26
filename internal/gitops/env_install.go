@@ -170,6 +170,9 @@ func deployEditor(a api, tenants []string, ca []byte, pair, edge keyPair) error 
 	if err != nil {
 		return err
 	}
+	if err = installEdge(image, tenants); err != nil {
+		return err
+	}
 	return installMonitoring(image, tenants, data, issuer)
 }
 func editorDeployment(image string, labels M, credentials map[string][]byte) M {

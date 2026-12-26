@@ -206,6 +206,15 @@ func (a api) review(tenant, kind string, pr pull) error {
 	}
 	// Compare complete snapshots, including both sides of any rename.
 	roles := []string{kind}
+	if kind == "publications" {
+		roles = publicationRoles(before, after)
+		if len(roles) == 0 {
+			return errors.New("empty change")
+		}
+		if err = a.checkDomains(tenant, path, before, after, pr.Number); err != nil {
+			return err
+		}
+	}
 	if kind == "deployments" {
 		roles, err = a.deploymentRoles(tenant, before, after)
 		if err != nil {
@@ -249,6 +258,9 @@ func (a api) validateChanges(tenant, kind, path string, before, after tree) erro
 			continue
 		}
 		changed++
+		if kind == "publications" && strings.HasPrefix(key, "domains/") {
+			continue
+		}
 		if kind == "deployments" && (strings.HasPrefix(key, "envs/") || strings.HasPrefix(key, "secrets/")) {
 			continue
 		}

@@ -142,7 +142,9 @@ spec:
       initContainers:
       - name: wait-postgres
         image: codeberg.org/forgejo/forgejo:17.0.5-rootless
-        command: [sh, -ec, "until nc -z -w 2 forgejo-pg-rw 5432; do sleep 2; done"]
+        volumeMounts:
+        - {name: data, mountPath: /volume}
+        command: [sh, -ec, "mkdir -p /volume/data/custom/templates/custom /volume/config; until nc -z -w 2 forgejo-pg-rw 5432; do sleep 2; done"]
       containers:
       - name: forgejo
         image: codeberg.org/forgejo/forgejo:17.0.5-rootless

@@ -24,6 +24,8 @@ func main() {
 func run() error {
 	if len(os.Args) == 2 {
 		switch os.Args[1] {
+		case "serve-gateway":
+			return gitops.ServeGateway()
 		case "grafana-sync":
 			return gitops.GrafanaSync()
 		case "worker-ready":
@@ -67,6 +69,7 @@ func run() error {
 		if len(os.Args) == 4 {
 			path = os.Args[3]
 		}
+	} else if action == "gateway" || action == "install-gateway" {
 	} else if (action == "actions-test" && len(os.Args) == 4) || (action == "prepare-cilium" && len(os.Args) == 2) || (action == "gitops" && len(os.Args) == 2) || (action == "tenant" && len(os.Args) == 3) {
 	} else if !valid(action) || (len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) {
 		return errors.New(usage)
@@ -98,6 +101,12 @@ func run() error {
 	defer lock.Close()
 	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return fmt.Errorf("bootstrap lock: %w", err)
+	}
+	if action == "gateway" {
+		return gitops.Gateway(os.Args[2:])
+	}
+	if action == "install-gateway" {
+		return gitops.Gateway(os.Args[1:])
 	}
 	changes, err := base.Plan(root)
 	if err != nil {

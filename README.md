@@ -221,3 +221,24 @@ qlab-envs обслуживает HTTPS и создаёт PR через Forgejo. 
 ## Grafana
 
 Grafana and per-organization Prometheus instances run in `qlab-self`. On upgrade run `bootstrap access <domain>` before `bootstrap gitops` to register the OIDC client. Provide DNS for `grafana.self.<domain>` and trust the apps CA. See [dashboards and access roles](internal/gitops/wiki/Grafana.md).
+
+## QLab Gateway с ручным DNS
+
+На отдельной Ubuntu VPS нужны публичный IPv4, свободные TCP 80/443 и UDP 51820 и поддержка WireGuard. Разрешите эти порты в облачном firewall. Зарезервируйте 10.77.0.1 и 10.77.0.2 на VPS. На сервере QLab нужен исходящий UDP 51820. Сначала установите QLab с публичным базовым доменом. Для существующей установки обновите bootstrap и выполните `sudo ./bootstrap gitops`. Локальные домены .test для публичных сертификатов не подходят.
+
+Проверьте отпечаток хоста по консоли провайдера и настройте вход по SSH-ключу от root сервера QLab. Установщик использует строгую проверку known_hosts. На сервере QLab можно установить собранный Linux-бинарник командой `sudo install -m755 bootstrap /usr/local/bin/qlab`.
+
+```sh
+sudo qlab install-gateway --name ru-1 --ssh root@203.0.113.10 --platform
+sudo qlab gateway dns
+sudo qlab gateway list
+sudo qlab gateway status ru-1
+```
+
+Замените адрес на реальный IP. Для нестандартного ключа добавьте `--identity /root/.ssh/my_key`. Повторный запуск обновляет конфигурацию. Без `--platform` новая VPS обслуживает только публикации. Для второй VPS повторите команду с другим IP и именем. Регистрация публикует только открытые параметры через PR в приватном qlab/gateways. Команды `gateway enable NAME`, `disable NAME`, `remove NAME` меняют регистрацию в Git. Удаление не очищает VPS. При выводе из эксплуатации удалите DNS, отключите шлюз и уничтожьте VPS либо удалите её ключи и службы. Команда `gateway upgrade NAME` использует стандартный SSH-ключ. Если SSH доступен только на административном хосте, передайте открытый ключ из `sudo qlab gateway public-key` аргументом скрипту internal/gitops/gateway.sh на VPS. Добавьте возвращённый открытый ключ VPS в исходную команду установки через `--peer-key`. В этом режиме SSH не выполняется.
+
+Перенесите записи из `gateway dns` в панель DNS. Для нескольких одинаково настроенных точек входа у edge будет несколько A-записей. Следите за доступностью и вручную убирайте неработающие IP. GeoDNS и автоматическое обновление записей в этом режиме отсутствуют. На Mac [Gateway.command](examples/Gateway.command) проверяет HTTPS через каждую VPS с доступом к платформе и выбирает самую быструю при запуске. Укажите `QLAB_VM`, если имя VM отличается от qlab-full. Для явного выбора передайте имя шлюза первым аргументом. После смены VPN перезапустите launcher. Он использует отдельный временный профиль Chrome.
+
+В qlab-self процесс qlab-gateway устанавливает исходящие туннели в отдельных сетевых стеках без доступа к сетевым интерфейсам хоста. HAProxy передаёт TLS и PROXY v2 по туннелю. Gateway проверяет SNI, HTTP Host, разрешения узла и маршруты из Git. Сертификаты автоматически получает ACME-клиент Go в Pod, ключи находятся на PVC. Для HTTPS к Let's Encrypt предусмотрен фиксированный TCP-проход через VPS. Внутренний HTTPS до Traefik проверяется по локальным CA. Gateway опрашивает Git примерно раз в 20 секунд. При устаревании конфигурации более чем на две минуты новые запросы отклоняются. Резервируйте PVC и /etc/qlab/gitops/edge.key. В Grafana откройте организацию qlab и дашборд Gateways. Статус отражает доступность туннеля и экспортера. Для проверки внешнего доступа дополнительно используйте HTTPS GET /api/healthz на git-домене.
+
+[Кастомные домены и ограничения публикаций](internal/gitops/wiki/Gateway.md)

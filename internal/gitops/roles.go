@@ -24,7 +24,7 @@ func parseGrants(data []byte) (grants, error) {
 		}
 		for i, r := range u.Roles {
 			switch r {
-			case "deployments", "network", "publications", "envs", "databases", "grafana-read", "grafana-admin":
+			case "deployments", "network", "publications", "envs", "databases", "grafana-read", "grafana-admin", "domains":
 			default:
 				return g, fmt.Errorf("unknown tenant role %q", r)
 			}
@@ -86,7 +86,7 @@ func (a api) authorize(tenant, kind, user string) error {
 		if d.active(user, tenant+"-admins") {
 			return nil
 		}
-	} else if d.active(user, tenant) && (kind == "envs" || slices.Contains(tenantRepos, kind)) {
+	} else if d.active(user, tenant) && (kind == "domains" || kind == "envs" || slices.Contains(tenantRepos, kind)) {
 		raw, err := a.mainUsers(tenant + "/access")
 		if err != nil {
 			return err

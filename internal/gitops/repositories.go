@@ -144,6 +144,9 @@ func (a api) org(org, team string, names []string) (string, error) {
 func (a api) protect(slug, team string) error {
 	path := "/repos/" + slug + "/branch_protections"
 	rule := M{"rule_name": "main", "enable_push": false, "enable_push_whitelist": false, "enable_merge_whitelist": true, "merge_whitelist_teams": []string{team}, "required_approvals": 0, "apply_to_admins": true}
+	if slug == "qlab/gateways" {
+		rule["merge_whitelist_usernames"] = []string{bot}
+	}
 	if team == "" {
 		rule["merge_whitelist_teams"] = []string{}
 		rule["merge_whitelist_usernames"] = []string{bot}
@@ -191,13 +194,13 @@ func (a api) createRepos() error {
 	if _, err = merge(b, admin); err != nil {
 		return err
 	}
-	if _, err = a.org("qlab", "administrators", []string{"users", "resources"}); err != nil {
+	if _, err = a.org("qlab", "administrators", []string{"users", "resources", "gateways"}); err != nil {
 		return fmt.Errorf("qlab org: %w", err)
 	}
 	if err = a.file(repo, "users.yaml", string(b)); err != nil {
 		return fmt.Errorf("users.yaml: %w", err)
 	}
-	for _, slug := range []string{"qlab/users", "qlab/resources"} {
+	for _, slug := range []string{"qlab/users", "qlab/resources", "qlab/gateways"} {
 		team := "administrators"
 		if err = a.protect(slug, team); err != nil {
 			return fmt.Errorf("protect %s: %w", slug, err)
