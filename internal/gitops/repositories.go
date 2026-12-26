@@ -209,7 +209,7 @@ func (a api) createRepos() error {
 	return nil
 }
 
-func Install(extra string) error {
+func installPlatform(extra string) error {
 	for _, ns := range []string{"qlab-auth", "qlab-git", "qlab-infra", "qlab-system"} {
 		if err := apply(systemIngress(ns)); err != nil {
 			return err

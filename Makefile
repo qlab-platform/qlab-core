@@ -15,8 +15,10 @@ multipass-keep: multipass
 shell:
 	multipass shell "$(VM)"
 
+VERSION ?= 0.1.0
+REVISION := $(shell git rev-parse HEAD 2>/dev/null || echo unknown)$(shell git diff --quiet HEAD 2>/dev/null || echo -dirty)
 build:
-	CGO_ENABLED=0 GOOS=linux go build -o bootstrap ./cmd/bootstrap
+	CGO_ENABLED=0 GOOS=linux go build -ldflags "-X main.version=$(VERSION) -X main.revision=$(REVISION)" -o bootstrap ./cmd/bootstrap
 
 DOMAIN ?= qlab.test
 .PHONY: access

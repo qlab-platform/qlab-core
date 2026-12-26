@@ -25,6 +25,9 @@ func main() {
 func run() error {
 	if len(os.Args) == 2 {
 		switch os.Args[1] {
+		case "version":
+			fmt.Println(buildVersion())
+			return nil
 		case "notify-security":
 			return gitops.NotifySecurity()
 		case "control-gateway":
@@ -60,10 +63,12 @@ func run() error {
 		return errors.New(usage)
 	}
 	action := os.Args[1]
-	install := action == "install"
+	updating := action == "_update" && len(os.Args) == 2
+	install := action == "install" || updating
 	accessMode := action == "access"
 	var domain, path string
-	if install || accessMode {
+	if updating || (action == "update" && len(os.Args) == 3) {
+	} else if install || accessMode {
 		if len(os.Args) < 3 || len(os.Args) > 4 {
 			return errors.New(usage)
 		}
@@ -95,6 +100,9 @@ func run() error {
 	if fields["ID"] != "ubuntu" || fields["VERSION_ID"] != "24.04" {
 		return errors.New("expected Ubuntu 24.04")
 	}
+	if action == "update" {
+		return update(os.Args[2])
+	}
 	root, err := os.OpenRoot("/")
 	if err != nil {
 		return err
@@ -107,6 +115,12 @@ func run() error {
 	defer lock.Close()
 	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return fmt.Errorf("bootstrap lock: %w", err)
+	}
+	if updating {
+		domain, err = currentDomain()
+		if err != nil {
+			return err
+		}
 	}
 	if action == "gateway" {
 		return gitops.Gateway(os.Args[2:])
@@ -170,12 +184,15 @@ func run() error {
 	for _, c := range pending {
 		fmt.Println("ensure", c.Name)
 	}
+	if updating && len(pending) > 0 {
+		return errors.New("core components not ready or changed; repair before updating")
+	}
 	if install {
 		if err = base.Apply(root, changes); err != nil {
 			return err
 		}
 		changes = nil
-		if err = host.Run("prepare"); err != nil {
+		if err = prepareRelease(updating); err != nil {
 			return err
 		}
 	}
@@ -206,7 +223,7 @@ func run() error {
 		if err = gitops.Install(""); err != nil {
 			return err
 		}
-		return host.Run("monitor")
+		return finishRelease()
 	}
 	fmt.Printf("changes=%d\n", count)
 	if action == "check" && count > 0 {
@@ -217,4 +234,4 @@ func run() error {
 
 func valid(s string) bool { return s == "plan" || s == "apply" || s == "check" }
 
-const usage = "usage: bootstrap security status|apply or bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | actions-test TENANT RUNNER | prepare-cilium | tenant NAME"
+const usage = "usage: qlab version | update FILE | bootstrap security status|apply or bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | actions-test TENANT RUNNER | prepare-cilium | tenant NAME"

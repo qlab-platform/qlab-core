@@ -22,6 +22,17 @@ import (
 var core []byte
 
 func apply(obj any) error {
+	if m, ok := obj.(M); ok && installing != nil {
+		meta, _ := m["metadata"].(M)
+		kind, _ := m["kind"].(string)
+		name, _ := meta["name"].(string)
+		if gvr, tracked := selfKinds[kind]; tracked && meta["namespace"] == selfNS {
+			if m["apiVersion"] != gvr.GroupVersion().String() || name == "" {
+				return fmt.Errorf("invalid managed %s manifest", kind)
+			}
+			return installing.reconcile(m, kind, name)
+		}
+	}
 	data, err := json.Marshal(obj)
 	if err != nil {
 		return err
