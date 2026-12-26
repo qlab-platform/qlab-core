@@ -67,7 +67,7 @@ func run() error {
 	install := action == "install" || updating
 	accessMode := action == "access"
 	var domain, path string
-	if updating || (action == "update" && len(os.Args) == 3) {
+	if (action == "status" && len(os.Args) == 2) || updating || (action == "update" && len(os.Args) == 3) {
 	} else if install || accessMode {
 		if len(os.Args) < 3 || len(os.Args) > 4 {
 			return errors.New(usage)
@@ -99,6 +99,10 @@ func run() error {
 	}
 	if fields["ID"] != "ubuntu" || fields["VERSION_ID"] != "24.04" {
 		return errors.New("expected Ubuntu 24.04")
+	}
+	if action == "status" {
+		fmt.Println(buildVersion())
+		return host.Run("overview")
 	}
 	if action == "update" {
 		return update(os.Args[2])
@@ -234,4 +238,4 @@ func run() error {
 
 func valid(s string) bool { return s == "plan" || s == "apply" || s == "check" }
 
-const usage = "usage: qlab version | update FILE | bootstrap security status|apply or bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | actions-test TENANT RUNNER | prepare-cilium | tenant NAME"
+const usage = "usage: qlab version | status | update FILE | bootstrap security status|apply or bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | actions-test TENANT RUNNER | prepare-cilium | tenant NAME"

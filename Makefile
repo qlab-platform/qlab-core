@@ -3,6 +3,7 @@ VM ?= qlab-k3s
 
 .PHONY: test multipass multipass-keep shell build
 test:
+	python3 -B internal/host/node_test.py
 	go test ./...
 	go vet ./...
 

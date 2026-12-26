@@ -301,8 +301,130 @@ ProtectHome=true
 PrivateTmp=true
 NoNewPrivileges=true
 UNIT
+# Independent of Kubernetes and its Telegram Secret. Only the local VPS
+# needs this optional second bot. Preserve credentials and state on upgrade.
+cat >/usr/local/lib/qlab/watch.py <<'WATCH'
+import getpass, json, os, re, socket, subprocess, sys, time
+from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+root = Path('/etc/qlab-gateway')
+credentials = root/'watch.json'
+state = Path('/var/lib/qlab-watch/state.json')
+
+
+def save(path, data):
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data))
+    tmp.replace(path)
+
+
+def send(cfg, text):
+    body = urlencode({'chat_id':cfg['chat'], 'text':text}).encode()
+    url = 'https://api.telegram.org/bot'+cfg['token']+'/sendMessage'
+    with urlopen(url, body, timeout=10) as response:
+        if not json.load(response)['ok']:
+            raise ValueError()
+
+
+def configure():
+    if os.getuid() or not sys.stdin.isatty():
+        sys.exit('Run as root in a terminal')
+    token = getpass.getpass('Dedicated gateway Telegram token: ').strip()
+    chat = getpass.getpass('Telegram chat ID: ').strip()
+    if not re.fullmatch(r'[0-9]+:[a-zA-Z0-9_-]+',token) or not re.fullmatch(r'-?[0-9]+',chat):
+        sys.exit('Invalid token or chat ID')
+    save(credentials, dict(token=token,chat=chat))
+    print('Saved. Alerts start automatically.')
+
+
+def probe():
+    if subprocess.run(['systemctl','is-active','--quiet','qlab-edge.service']).returncode:
+        return 'HAProxy inactive'
+    try:
+        with socket.create_connection(('10.77.0.1',443),timeout=6):
+            pass
+    except OSError:
+        return 'Tunnel or cluster unreachable'
+    host = (root/'probe').read_text().strip()
+    if host:
+        try:
+            raw = subprocess.check_output(['curl','-fsS','--noproxy','*','--max-time','8',
+                    '--resolve',host+':443:127.0.0.1','https://'+host+'/api/healthz'],
+                    stderr=subprocess.DEVNULL,timeout=10)
+            if json.loads(raw)['status']=='pass':
+                return ''
+        except (ValueError,KeyError,TypeError,subprocess.SubprocessError):
+            pass
+        return 'Forgejo HTTPS failed'
+    return ''
+
+
+def transition(previous, reason, now, report):
+    if not reason:
+        if previous.get('sent'):
+            report('🟢 QLab reachable again')
+        return {}
+    since = min(now,previous.get('since',now))
+    if not previous.get('sent') and now-since >= 180:
+        report('🔴 QLab unavailable for '+str((now-since)//60)+' min · '+reason)
+        return dict(since=since,sent=True)
+    return dict(since=since,sent=previous.get('sent',False))
+
+
+def main():
+    os.umask(0o077)
+    if sys.argv[1:]==['configure']:
+        configure()
+        return
+    reason = probe()
+    print(reason or 'QLab reachable')
+    previous = json.loads(state.read_text()) if state.exists() else {}
+    if not credentials.exists():
+        return
+    cfg = json.loads(credentials.read_text())
+    current = transition(previous,reason,int(time.time()),
+                         lambda msg:send(cfg,msg+' · '+socket.gethostname()))
+    if current!=previous:
+        save(state,current)
+
+
+if __name__=='__main__':
+    try:
+        main()
+    except Exception as exc:
+        sys.exit('QLab gateway check failed: '+type(exc).__name__)
+WATCH
+cat >/usr/local/sbin/qlab-watch-telegram <<'COMMAND'
+#!/bin/sh
+exec /usr/bin/python3 -I -B /usr/local/lib/qlab/watch.py configure
+COMMAND
+chmod 700 /usr/local/sbin/qlab-watch-telegram
+cat >/etc/systemd/system/qlab-watch.service <<'UNIT'
+[Unit]
+After=network-online.target wg-quick@qlab0.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/qlab/watch.py
+StateDirectory=qlab-watch
+StateDirectoryMode=0700
+TimeoutStartSec=35
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+UNIT
+cat >/etc/systemd/system/qlab-watch.timer <<'UNIT'
+[Timer]
+OnBootSec=30
+OnUnitInactiveSec=30
+AccuracySec=2
+[Install]
+WantedBy=timers.target
+UNIT
 systemctl daemon-reload
-systemctl enable --now qlab-audit.timer >&2
+systemctl enable --now qlab-watch.timer qlab-audit.timer >&2
 systemctl enable wg-quick@qlab0 qlab-edge qlab-edge-metrics >&2
 if systemctl is-active --quiet qlab-filter; then nft -f filter.nft; else systemctl start qlab-filter >&2; fi
 if systemctl is-active --quiet wg-quick@qlab0; then

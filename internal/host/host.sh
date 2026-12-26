@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 umask 077
+source ./power.sh
 dir=/etc/qlab/security
 config=/etc/rancher/k3s/config.yaml.d/90-qlab.yaml
 k() { k3s kubectl --request-timeout=12s "$@"; }
@@ -9,7 +10,7 @@ report() {
  shift
  if "$@" >/dev/null 2>&1; then echo "[ok] $name"; else echo "[!] $name"; failed=1; fi
 }
-encrypted() { k3s secrets-encrypt status | grep -q 'Encryption Status: Enabled'; }
+encrypted() { k3s secrets-encrypt status | grep 'Encryption Status: Enabled' >/dev/null; }
 ssh_safe() {
  local s
  s=$(sshd -T) && grep -qx 'passwordauthentication no' <<<"$s" &&
@@ -34,6 +35,9 @@ status() {
  report 'Update policy' grep -Fx 'APT::Periodic::Unattended-Upgrade "1";' /etc/apt/apt.conf.d/99qlab
  report 'Kernel protection' kernel_ok
  report 'Secrets encryption' encrypted
+ report 'Graceful shutdown' shutdown_ok
+ report 'Power timer' systemctl is-active qlab-power.timer
+ report 'Boot timer' systemctl is-active qlab-boot.timer
  report 'Audit log' test -s /var/log/qlab/audit.log
  report 'Kubelet PID limit' bash -o pipefail -c 'k3s kubectl get --raw "/api/v1/nodes/$(k3s kubectl get nodes -o jsonpath="{.items[0].metadata.name}")/proxy/configz" | grep -Eq "\"pod(Pids|PID)Limit\":[[:space:]]*512"'
  report 'Cilium' k -n kube-system rollout status ds/cilium --timeout=8s
@@ -59,8 +63,10 @@ status() {
  else echo '[optional] Backups not configured'; fi
  return "$failed"
 }
+if [[ $1 == overview ]]; then exec python3 -I -B node.py status; fi
 if [[ $1 == status ]]; then status; exit; fi
 if [[ $1 == monitor ]]; then
+ install_node_checks
  install -m 700 backup.sh "$dir/backup.sh"
  install -d -m 700 /etc/qlab-backup
  cat >/etc/systemd/system/qlab-backup.service <<UNIT
@@ -98,7 +104,7 @@ AccuracySec=5
 WantedBy=timers.target
 UNIT
  systemctl daemon-reload
- systemctl enable --now qlab-host.timer qlab-backup.timer
+ systemctl enable --now qlab-host.timer qlab-backup.timer qlab-boot.timer qlab-power.timer
  systemctl start qlab-host.service
  exit
 fi
@@ -165,17 +171,30 @@ if [[ -d /sys/class/power_supply ]] && compgen -G '/sys/class/power_supply/*/cap
  install -d /etc/systemd/logind.conf.d
  printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n' >/etc/systemd/logind.conf.d/90-qlab.conf
 fi
+configure_shutdown
 install -m 600 audit.yaml "$dir/audit.yaml"
 touch "$dir/managed"
 if ! cmp -s k3s.yaml "$config"; then
  if [[ -f /etc/systemd/system/k3s.service ]]; then touch "$dir/migrating"; fi
  install -m 600 k3s.yaml "$config"
 fi
-if [[ -f $dir/migrating ]]; then
- [[ $1 == apply ]] || exit 1
+if [[ -f $dir/migrating || -f $dir/shutdown-restart ]]; then
+ if [[ -f $dir/migrating && $1 != apply ]]; then exit 1; fi
  systemctl restart k3s
- for i in {1..60}; do if k get --raw=/readyz >/dev/null 2>&1; then break; fi; sleep 2; done
- encrypted
+ # readyz may succeed before the node encryption annotations and the
+ # kubelet inhibitor are available. Keep the restart marker until all pass.
+ ready=false
+ for i in {1..60}; do
+  if k get --raw=/readyz >/dev/null 2>&1 && encrypted >/dev/null 2>&1 && shutdown_ok >/dev/null 2>&1; then
+   ready=true
+   break
+  fi
+  sleep 2
+ done
+ if [[ $ready != true ]]; then echo "K3s readiness, encryption or graceful shutdown check failed" >&2; exit 1; fi
+ if [[ -f $dir/shutdown-restart ]]; then rm "$dir/shutdown-restart"; fi
+fi
+if [[ -f $dir/migrating ]]; then
  if ! k3s kubectl get secrets -A -o json | k3s kubectl replace -f - >/dev/null 2>/dev/null; then
   echo "Secret rewrite incomplete. Retry security apply." >&2; exit 1
  fi

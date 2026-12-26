@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-//go:embed *.sh *.yaml *.nft
+//go:embed *.sh node.py *.yaml *.nft
 var files embed.FS
 
 func Run(action string) error {
