@@ -163,7 +163,14 @@ func deployEditor(a api, tenants []string, ca []byte, pair, edge keyPair) error 
 	if err = retireEditor(); err != nil {
 		return err
 	}
-	return installWorkers(image, tenants, data)
+	if err = installWorkers(image, tenants, data); err != nil {
+		return err
+	}
+	issuer, err := getPair(dir+"/apps-ca.json", "", nil)
+	if err != nil {
+		return err
+	}
+	return installMonitoring(image, tenants, data, issuer)
 }
 func editorDeployment(image string, labels M, credentials map[string][]byte) M {
 	const mount = "/run/qlab"

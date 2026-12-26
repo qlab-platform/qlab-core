@@ -217,3 +217,7 @@ qlab-envs обслуживает HTTPS и создаёт PR через Forgejo. 
 
 * qlab-access проверяет PR через Forgejo. Токен ServiceAccount не монтируется.
 * qlab-secrets использует Forgejo только для чтения. Отдельная Role в каждом tenant namespace даёт list для Pod и Deployment и list/create/delete для Secret. Контроллер выбирает метаданные по метке qlab-env=managed и проверяет UID и resourceVersion при удалении. Сама RBAC-роль распространяется на все Secret соответствующего namespace, поэтому доступ к ServiceAccount контроллера следует ограничивать так же строго, как к секретам тенантов.
+
+## Grafana
+
+Grafana and per-organization Prometheus instances run in `qlab-self`. On upgrade run `bootstrap access <domain>` before `bootstrap gitops` to register the OIDC client. Provide DNS for `grafana.self.<domain>` and trust the apps CA. See [dashboards and access roles](internal/gitops/wiki/Grafana.md).

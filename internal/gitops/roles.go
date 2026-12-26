@@ -24,7 +24,7 @@ func parseGrants(data []byte) (grants, error) {
 		}
 		for i, r := range u.Roles {
 			switch r {
-			case "deployments", "network", "publications", "envs", "databases":
+			case "deployments", "network", "publications", "envs", "databases", "grafana-read", "grafana-admin":
 			default:
 				return g, fmt.Errorf("unknown tenant role %q", r)
 			}

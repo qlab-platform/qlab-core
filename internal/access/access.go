@@ -36,6 +36,7 @@ type route struct {
 	Port                  int
 }
 type state struct {
+	GrafanaClient, GrafanaDigest                           string
 	AdministratorHash                                      string `json:",omitempty"`
 	Domain, Session, Encryption, Hmac, Key, Client, Digest string
 	CA                                                     []byte
@@ -50,11 +51,27 @@ func private(k *rsa.PrivateKey) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)})
 }
 
+func (s *state) grafanaOIDC() error {
+	if s.GrafanaClient != "" && s.GrafanaDigest != "" {
+		return nil
+	}
+	s.GrafanaClient = rand.Text() + rand.Text()
+	h, err := bcrypt.GenerateFromPassword([]byte(s.GrafanaClient), 12)
+	if err != nil {
+		return err
+	}
+	s.GrafanaDigest = strings.Replace(string(h), "$2a$", "$2b$", 1)
+	return nil
+}
+
 func generate(domain string, routes []route) (state, error) {
 	token := func() string { return rand.Text() + rand.Text() }
 	s := state{Domain: domain, Client: token(), Session: token(), Encryption: token(), Hmac: token(), Certs: map[string]map[string][]byte{}}
 	h, err := bcrypt.GenerateFromPassword([]byte(s.Client), 12)
 	if err != nil {
+		return s, err
+	}
+	if err = s.grafanaOIDC(); err != nil {
 		return s, err
 	}
 	s.Digest = strings.Replace(string(h), "$2a$", "$2b$", 1)
@@ -137,6 +154,26 @@ func load(domain string, routes []route) (state, error) {
 	}
 	if s.Domain != domain || s.Client == "" || len(s.Certs) != 2 {
 		return s, errors.New("access state or domain mismatch")
+	}
+	if s.GrafanaClient == "" || s.GrafanaDigest == "" {
+		if err = s.grafanaOIDC(); err != nil {
+			return s, err
+		}
+		f, err := os.CreateTemp("/etc/qlab", ".oidc-*")
+		if err != nil {
+			return s, err
+		}
+		defer os.Remove(f.Name())
+		err = json.NewEncoder(f).Encode(s)
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return s, err
+		}
+		if err = os.Rename(f.Name(), stateFile); err != nil {
+			return s, err
+		}
 	}
 	return s, nil
 }

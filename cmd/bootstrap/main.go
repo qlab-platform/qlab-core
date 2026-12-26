@@ -24,6 +24,8 @@ func main() {
 func run() error {
 	if len(os.Args) == 2 {
 		switch os.Args[1] {
+		case "grafana-sync":
+			return gitops.GrafanaSync()
 		case "worker-ready":
 			return gitops.WorkerReady()
 		case "serve-envs":
@@ -31,6 +33,9 @@ func run() error {
 		case "sync-secrets":
 			return gitops.SyncSecrets()
 		}
+	}
+	if len(os.Args) == 3 && os.Args[1] == "tenant-metrics" {
+		return gitops.ServeMetrics(os.Args[2])
 	}
 	if len(os.Args) == 2 && os.Args[1] == "watch-access" {
 		return gitops.Watch()

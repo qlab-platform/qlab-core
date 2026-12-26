@@ -41,3 +41,12 @@ identity_providers:
         redirect_uris: ["https://git.{{.Domain}}/user/oauth2/authelia/callback"]
         scopes: [openid, email, profile, groups]
         token_endpoint_auth_method: client_secret_basic
+      - client_id: grafana
+        client_name: QLab Grafana
+        client_secret: '{{.GrafanaDigest}}'
+        authorization_policy: one_factor
+        redirect_uris: ["https://grafana.self.{{.Domain}}/login/generic_oauth"]
+        scopes: [openid, email, profile]
+        require_pkce: true
+        pkce_challenge_method: S256
+        token_endpoint_auth_method: client_secret_basic

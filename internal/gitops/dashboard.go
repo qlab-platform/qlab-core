@@ -1,0 +1,77 @@
+package gitops
+
+// Dashboards are seeded once. Edits made in Grafana survive reconciliation.
+func overview(tenant string, private bool) M {
+	ds := M{"type": "prometheus", "uid": "qlab-metrics"}
+	panels := []M{}
+	add := func(kind, title, query, legend, unit string, x, y, w, h int) {
+		target := M{"refId": "A", "expr": query, "legendFormat": legend, "datasource": ds, "range": kind == "timeseries", "instant": kind != "timeseries"}
+		defaults := M{"unit": unit, "color": M{"mode": "palette-classic"}, "noValue": "—"}
+		opts := M{"tooltip": M{"mode": "multi", "sort": "desc"}, "legend": M{"displayMode": "list", "placement": "bottom", "showLegend": true}}
+		p := M{"id": len(panels) + 1, "type": kind, "title": title, "gridPos": M{"x": x, "y": y, "w": w, "h": h}, "datasource": ds, "targets": []M{target}, "fieldConfig": M{"defaults": defaults, "overrides": []M{}}, "options": opts}
+		switch kind {
+		case "timeseries":
+			defaults["custom"] = M{"fillOpacity": 13, "lineWidth": 2, "showPoints": "never", "spanNulls": false}
+			defaults["min"] = 0
+		case "stat":
+			p["options"] = M{"colorMode": "value", "textMode": "value", "graphMode": "none", "reduceOptions": M{"calcs": []string{"lastNotNull"}, "values": false}}
+		case "table":
+			target["format"] = "table"
+			p["options"] = M{"showHeader": true, "cellHeight": "sm"}
+			p["transformations"] = []M{{"id": "organize", "options": M{"excludeByName": M{"Time": true, "__name__": true, "job": true, "instance": true}, "renameByName": M{"Value": "Готов (1/0)", "tenant": "Тенант", "app": "Приложение", "pod": "Pod"}}}}
+		}
+		panels = append(panels, p)
+	}
+	uid, title := "kubernetes", "Kubernetes · "+tenant
+	group := "app"
+	legend := "{{app}}"
+	if tenant == "qlab" {
+		title = "QLab · Ресурсы кластера"
+		group = "tenant"
+		legend = "{{tenant}}"
+		add("stat", "CPU кластера", "qlab_cluster_cpu_cores", "", "cores", 0, 0, 6, 4)
+		add("stat", "CPU · загрузка", "100 * qlab_cluster_cpu_cores / qlab_cluster_cpu_capacity", "", "percent", 6, 0, 6, 4)
+		add("stat", "Память кластера", "qlab_cluster_memory_bytes", "", "bytes", 12, 0, 6, 4)
+		add("stat", "Память · загрузка", "100 * qlab_cluster_memory_bytes / qlab_cluster_memory_capacity", "", "percent", 18, 0, 6, 4)
+	} else {
+		if private {
+			uid, title = "workloads", "Pod · "+tenant
+			group = "pod"
+			legend = "{{pod}}"
+		}
+		add("stat", "Приложения", "sum(qlab_apps)", "", "short", 0, 0, 4, 4)
+		add("stat", "Pod", "sum(qlab_pods)", "", "short", 4, 0, 4, 4)
+		add("stat", "Готовые реплики", "sum(qlab_replicas_ready) or vector(0)", "", "short", 8, 0, 4, 4)
+		add("stat", "CPU", "sum(qlab_cpu_cores) or vector(0)", "", "cores", 12, 0, 4, 4)
+		add("stat", "Память", "sum(qlab_memory_bytes) or vector(0)", "", "bytes", 16, 0, 4, 4)
+		add("stat", "Перезапуски Pod", "sum(qlab_restarts_total) or vector(0)", "", "short", 20, 0, 4, 4)
+	}
+	series := func(metric string) string {
+		expr := "sum by (" + group + ") (" + metric + ")"
+		if group == "tenant" {
+			return "(" + expr + " or on(tenant) (0 * (qlab_pods == 0)))"
+		}
+		return expr
+	}
+	add("timeseries", "CPU · ядра", series("qlab_cpu_cores"), legend, "cores", 0, 4, 12, 8)
+	add("timeseries", "Память · рабочий набор", series("qlab_memory_bytes"), legend, "bytes", 12, 4, 12, 8)
+	if tenant == "qlab" {
+		add("timeseries", "Доля CPU кластера по тенантам", series("qlab_cpu_cores")+" * 100 / scalar(qlab_cluster_cpu_capacity)", legend, "percent", 0, 12, 12, 7)
+		add("timeseries", "Доля памяти кластера по тенантам", series("qlab_memory_bytes")+" * 100 / scalar(qlab_cluster_memory_capacity)", legend, "percent", 12, 12, 12, 7)
+		add("timeseries", "CPU вне тенантов · оценка", "clamp_min(qlab_cluster_cpu_cores - scalar(sum(qlab_cpu_cores) or vector(0)),0)", "Система", "cores", 0, 19, 12, 7)
+		add("timeseries", "Память вне тенантов · оценка", "clamp_min(qlab_cluster_memory_bytes - scalar(sum(qlab_memory_bytes) or vector(0)),0)", "Система", "bytes", 12, 19, 12, 7)
+		add("timeseries", "Pod по тенантам", "qlab_pods", legend, "short", 0, 26, 12, 7)
+		add("timeseries", "Перезапуски за 15 минут", series("increase(qlab_restarts_total[15m])"), legend, "short", 12, 26, 12, 7)
+	} else {
+		add("timeseries", "Реплики · готово / запрошено", "qlab_replicas_ready", "{{app}} · готово", "short", 0, 12, 12, 7)
+		p := panels[len(panels)-1]
+		p["targets"] = append(p["targets"].([]M), M{"refId": "B", "expr": "qlab_replicas_desired", "legendFormat": "{{app}} · запрошено", "datasource": ds})
+		add("timeseries", "Перезапуски за 15 минут", series("increase(qlab_restarts_total[15m])"), legend, "short", 12, 12, 12, 7)
+	}
+	row := 19
+	if tenant == "qlab" {
+		row = 33
+	}
+	add("table", "Запущенные приложения и Pod", "qlab_pod_ready", "", "short", 0, row, 24, 9)
+	return M{"uid": uid, "title": title, "tags": []string{"qlab", "kubernetes"}, "schemaVersion": 41, "editable": true, "refresh": "30s", "timezone": "browser", "time": M{"from": "now-1h", "to": "now"}, "panels": panels}
+}
