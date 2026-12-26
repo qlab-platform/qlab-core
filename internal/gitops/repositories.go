@@ -210,6 +210,11 @@ func (a api) createRepos() error {
 }
 
 func Install(extra string) error {
+	for _, ns := range []string{"qlab-auth", "qlab-git", "qlab-infra", "qlab-system"} {
+		if err := apply(systemIngress(ns)); err != nil {
+			return err
+		}
+	}
 	if err := ensureBot(); err != nil {
 		return err
 	}

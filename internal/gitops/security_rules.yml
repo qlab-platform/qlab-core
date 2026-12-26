@@ -60,3 +60,39 @@ groups:
     expr: qlab_gateway_rtt_seconds > 0.4
     for: 5m
     labels: {severity: warning}
+  - alert: HostMetricsStale
+    expr: absent(qlab_host_timestamp_seconds) or time() - qlab_host_timestamp_seconds > 240
+    for: 3m
+    labels: {severity: warning}
+  - alert: HostLowDisk
+    expr: qlab_host_available_bytes / qlab_host_disk_bytes < 0.15
+    for: 5m
+    labels: {severity: critical}
+  - alert: HostLowMemory
+    expr: qlab_host_memory_available_bytes / qlab_cluster_memory_capacity < 0.08
+    for: 5m
+    labels: {severity: warning}
+  - alert: HostHighCPU
+    expr: qlab_cluster_cpu_cores / qlab_cluster_cpu_capacity > 0.95
+    for: 10m
+    labels: {severity: warning}
+  - alert: HostOverheating
+    expr: qlab_host_temperature_celsius > 85
+    for: 2m
+    labels: {severity: critical}
+  - alert: HostOnBattery
+    expr: qlab_host_discharging == 1
+    for: 2m
+    labels: {severity: warning}
+  - alert: HostLowBattery
+    expr: qlab_host_battery_percent < 20 and on(battery) qlab_host_discharging == 1
+    for: 1m
+    labels: {severity: critical}
+  - alert: HostProtectionMissing
+    expr: qlab_host_firewall_ok == 0 or qlab_host_audit_ok == 0
+    for: 2m
+    labels: {severity: critical}
+  - alert: HostBackupOverdue
+    expr: time() - qlab_host_backup_seconds > 129600
+    for: 15m
+    labels: {severity: critical}

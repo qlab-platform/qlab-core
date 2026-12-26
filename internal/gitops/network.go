@@ -141,3 +141,23 @@ func dnsPolicy(ns string, pods M) M {
 		"egressDeny":       []M{{"toCIDR": restricted}, {"toEntities": []string{"host", "remote-node"}}},
 	})
 }
+
+// CNPG reaches postgres across namespaces. API server webhooks originate
+// from the local node. CI and tenant clients must use the Traefik routes.
+func systemIngress(ns string) M {
+	allowed := map[string][]string{
+		"qlab-auth":   {"qlab-auth", "kube-system", "qlab-self", "qlab-git"},
+		"qlab-git":    {"qlab-git", "kube-system", "qlab-system", "argocd", "qlab-self"},
+		"qlab-infra":  {"qlab-infra", "qlab-system", "qlab-auth", "qlab-git", "qlab-self"},
+		"qlab-system": {"qlab-system", "qlab-infra", "qlab-git"},
+	}
+	var peers []M
+	for _, name := range allowed[ns] {
+		peer := M{"namespaceSelector": M{"matchLabels": M{"kubernetes.io/metadata.name": name}}}
+		if name == "kube-system" {
+			peer["podSelector"] = M{"matchLabels": M{"app.kubernetes.io/name": "traefik"}}
+		}
+		peers = append(peers, peer)
+	}
+	return object("networking.k8s.io/v1", "NetworkPolicy", ns, "qlab-system-ingress", M{"podSelector": M{}, "policyTypes": []string{"Ingress"}, "ingress": []M{{"from": peers}}})
+}

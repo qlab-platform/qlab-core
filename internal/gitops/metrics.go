@@ -40,6 +40,9 @@ func ServeMetrics(tenant string) error {
 		var err error
 		if tenant == "qlab" {
 			text, err = clusterMetrics(ctx, client)
+			if raw, e := os.ReadFile("/run/qlab-host/metrics"); e == nil {
+				text += string(raw)
+			}
 			if err == nil {
 				part, e := namespaceMetrics(ctx, client, selfNS, "self")
 				if e == nil {

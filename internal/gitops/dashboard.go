@@ -166,3 +166,30 @@ func securityDashboard() M {
 	d["panels"] = panels
 	return d
 }
+
+func hostDashboard() M {
+	d := overview("qlab", false)
+	d["uid"] = "qlab-host"
+	d["title"] = "QLab · Сервер"
+	var panels []M
+	for i, v := range [][3]string{
+		{"CPU", "100 * qlab_cluster_cpu_cores / qlab_cluster_cpu_capacity", "percent"},
+		{"Доступная память", "qlab_host_memory_available_bytes", "bytes"},
+		{"Свободно на диске K3s", "qlab_host_available_bytes", "bytes"},
+		{"Диск занят", "100 * (1 - qlab_host_available_bytes / qlab_host_disk_bytes)", "percent"},
+		{"Максимальная температура датчиков", "qlab_host_temperature_celsius", "celsius"},
+		{"Заряд батареи", "qlab_host_battery_percent", "percent"},
+		{"Работа от батареи", "qlab_host_discharging", "short"},
+		{"Возраст данных", "time() - qlab_host_timestamp_seconds", "s"},
+		{"Firewall", "qlab_host_firewall_ok", "short"},
+		{"Журнал аудита", "qlab_host_audit_ok", "short"},
+	} {
+		legend := v[0]
+		if i == 5 || i == 6 {
+			legend = "{{battery}}"
+		}
+		panels = append(panels, metricPanel(i+1, "timeseries", v[0], v[1], legend, v[2], i%2*12, i/2*7, 12, 7))
+	}
+	d["panels"] = panels
+	return d
+}

@@ -115,6 +115,6 @@ func readBudget(root *os.Root, tenant string) (M, error) {
 }
 
 func defaultLimits(ns string) M {
-	limits := M{"limits": []M{{"type": "Container", "default": M{"cpu": "500m", "memory": "512Mi"}, "defaultRequest": M{"cpu": "20m", "memory": "32Mi"}}}}
+	limits := M{"limits": []M{{"type": "Container", "default": M{"cpu": "500m", "memory": "512Mi", "ephemeral-storage": "512Mi"}, "defaultRequest": M{"cpu": "20m", "memory": "32Mi", "ephemeral-storage": "16Mi"}}}}
 	return object("v1", "LimitRange", ns, "container-defaults", limits)
 }

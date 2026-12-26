@@ -489,3 +489,30 @@ func manualDNS(domain string, names, tenants []string, nodes map[string]edgeNode
 	}
 	return b.String()
 }
+
+// Report what the gateway actually exports. A counter cannot attest to the
+// complete remote ruleset, so avoid claiming that the VPS is compliant.
+func GatewayHealth() error {
+	edges := deployedEdges()
+	if len(edges) == 0 {
+		fmt.Println("Gateway: not configured")
+		return nil
+	}
+	b, err := gatewayMetrics()
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "qlab_gateway_up{") || strings.HasPrefix(line, "qlab_gateway_https_up{") || strings.HasPrefix(line, "qlab_gateway_firewall_drops{") || strings.HasPrefix(line, "qlab_gateway_cert_expiry_seconds{") {
+			fmt.Println(line)
+			if strings.HasPrefix(line, "qlab_gateway_up{") && strings.HasSuffix(line, " 1") {
+				n++
+			}
+		}
+	}
+	if n != len(edges) {
+		return errors.New("gateway unavailable")
+	}
+	return nil
+}

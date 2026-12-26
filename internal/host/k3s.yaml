@@ -1,0 +1,11 @@
+secrets-encryption: true
+kubelet-arg+:
+  - pod-max-pids=512
+  - container-log-max-size=10Mi
+  - container-log-max-files=3
+kube-apiserver-arg+:
+  - audit-policy-file=/etc/qlab/security/audit.yaml
+  - audit-log-path=/var/log/qlab/audit.log
+  - audit-log-maxage=14
+  - audit-log-maxbackup=4
+  - audit-log-maxsize=25

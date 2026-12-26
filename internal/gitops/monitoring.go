@@ -88,6 +88,8 @@ func installProm(image, tenant string, tenants []string) error {
 	}
 	exporter := M{"name": "collector", "image": image, "imagePullPolicy": "Never", "command": []string{"/opt/qlab/gitops", "tenant-metrics", tenant}, "securityContext": hardened(), "resources": monResources("192Mi"), "volumeMounts": []M{{"name": "token", "mountPath": secretPath, "readOnly": true}}}
 	if tenant == "qlab" {
+		volumes = append(volumes, M{"name": "host-stats", "configMap": M{"name": "qlab-host", "optional": true}})
+		exporter["volumeMounts"] = append(exporter["volumeMounts"].([]M), M{"name": "host-stats", "mountPath": "/run/qlab-host", "readOnly": true})
 		exporter["env"] = []M{{"name": "QLAB_TENANTS", "value": strings.Join(tenants, " ")}}
 	}
 	prom := M{"name": "prometheus", "image": "docker.io/prom/prometheus:v3.17.0", "imagePullPolicy": "IfNotPresent", "securityContext": hardened(), "resources": monResources("384Mi"),

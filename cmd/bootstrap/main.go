@@ -12,6 +12,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/base"
 	"github.com/qlab-platform/qlab-core/internal/components"
 	"github.com/qlab-platform/qlab-core/internal/gitops"
+	"github.com/qlab-platform/qlab-core/internal/host"
 )
 
 func main() {
@@ -73,6 +74,7 @@ func run() error {
 		if len(os.Args) == 4 {
 			path = os.Args[3]
 		}
+	} else if action == "security" && len(os.Args) == 3 && (os.Args[2] == "status" || os.Args[2] == "apply") {
 	} else if action == "gateway" || action == "install-gateway" {
 	} else if (action == "actions-test" && len(os.Args) == 4) || (action == "prepare-cilium" && len(os.Args) == 2) || (action == "gitops" && len(os.Args) == 2) || (action == "tenant" && len(os.Args) == 3) {
 	} else if !valid(action) || (len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) {
@@ -111,6 +113,21 @@ func run() error {
 	}
 	if action == "install-gateway" {
 		return gitops.Gateway(os.Args[1:])
+	}
+	if action == "security" {
+		if os.Args[2] == "status" {
+			return errors.Join(host.Run("status"), gitops.GatewayHealth())
+		}
+		if _, err := os.Stat("/etc/systemd/system/k3s.service"); err != nil {
+			return err
+		}
+		if err = host.Run("apply"); err != nil {
+			return err
+		}
+		if err = gitops.Install(""); err != nil {
+			return err
+		}
+		return host.Run("monitor")
 	}
 	changes, err := base.Plan(root)
 	if err != nil {
@@ -153,6 +170,15 @@ func run() error {
 	for _, c := range pending {
 		fmt.Println("ensure", c.Name)
 	}
+	if install {
+		if err = base.Apply(root, changes); err != nil {
+			return err
+		}
+		changes = nil
+		if err = host.Run("prepare"); err != nil {
+			return err
+		}
+	}
 	count := len(changes) + len(pending)
 	if (action == "apply" || install) && count > 0 {
 		if err = base.Apply(root, changes); err != nil {
@@ -177,7 +203,10 @@ func run() error {
 		if err = access.Apply(domain, path); err != nil {
 			return err
 		}
-		return gitops.Install("")
+		if err = gitops.Install(""); err != nil {
+			return err
+		}
+		return host.Run("monitor")
 	}
 	fmt.Printf("changes=%d\n", count)
 	if action == "check" && count > 0 {
@@ -188,4 +217,4 @@ func run() error {
 
 func valid(s string) bool { return s == "plan" || s == "apply" || s == "check" }
 
-const usage = "usage: bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | actions-test TENANT RUNNER | prepare-cilium | tenant NAME"
+const usage = "usage: bootstrap security status|apply or bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | actions-test TENANT RUNNER | prepare-cilium | tenant NAME"

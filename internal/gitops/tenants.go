@@ -11,7 +11,7 @@ import (
 
 func configureTenant(a api, name string) error {
 	ns := "tenant-" + name
-	if err := apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns}}); err != nil {
+	if err := apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns, "labels": M{"pod-security.kubernetes.io/enforce": "restricted", "pod-security.kubernetes.io/audit": "restricted", "pod-security.kubernetes.io/warn": "restricted"}}}); err != nil {
 		return err
 	}
 	if err := a.registry(name); err != nil {
@@ -70,7 +70,7 @@ func configureTenant(a api, name string) error {
 				return err
 			}
 			// Release the previous storage cap only after Argo has installed its replacement.
-			quota := M{"hard": M{"count/deployments.apps": "8", "count/ingresses.networking.k8s.io": "12", "count/clusters.postgresql.cnpg.io": "3", "pods": "25"}}
+			quota := M{"hard": M{"count/deployments.apps": "8", "count/ingresses.networking.k8s.io": "12", "count/clusters.postgresql.cnpg.io": "3", "pods": "25", "limits.ephemeral-storage": "8Gi"}}
 			if err := apply(object("v1", "ResourceQuota", ns, "sandbox", quota)); err != nil {
 				return err
 			}
