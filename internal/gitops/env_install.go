@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"filippo.io/age"
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
@@ -47,87 +46,14 @@ func editorHost(url string) string {
 	return "envs.self." + strings.TrimPrefix(url, "https://git.")
 }
 
-func installEnvs(a api, tenants []string) error {
-	if err := ensureSops(); err != nil {
-		return err
-	}
-	for _, t := range tenants {
-		if !label.MatchString(t) {
-			return errors.New("invalid tenant")
-		}
-		if _, err := identity(t); os.IsNotExist(err) {
-			_, files, e := a.snapshot(t)
-			if e != nil {
-				return e
-			}
-			for path := range files {
-				if strings.HasPrefix(path, "secrets/") {
-					return fmt.Errorf("restore age key for %s", t)
-				}
-			}
-			key, e := age.GenerateX25519Identity()
-			if e != nil {
-				return e
-			}
-			if e = state.Save(keyPath(t), []byte(key.String()+"\n")); e != nil {
-				return e
-			}
-		} else if err != nil {
-			return err
-		}
-	}
-	ca, err := getPair(dir+"/apps-ca.json", "", nil)
-	if err != nil {
-		return err
-	}
-	pair, err := getPair(dir+"/env-tls.json", editorHost(a.url), &ca)
-	if err != nil {
-		return err
-	}
-	edge, err := getPair(dir+"/env-ingress.json", editorHost(a.url), &ca)
-	if err != nil {
-		return err
-	}
-	if err = deployEditor(a, tenants, ca.Cert, pair, edge); err != nil {
-		return err
-	}
-	return nil
-}
-
 const selfNS = "qlab-self"
 const editorName = "qlab-envs"
 
-func deployEditor(a api, tenants []string, ca []byte, pair, edge keyPair) error {
+func deployEditor(resources applier, a api, image string, data map[string][]byte, ca []byte, pair, edge keyPair) error {
 	const ns = selfNS
 	const name = editorName
 	host := editorHost(a.url)
-	image, err := importEditorImage()
-	if err != nil {
-		return err
-	}
-	tokenValue, err := token("env-web", "write:repository,read:user,write:issue")
-	if err != nil {
-		return err
-	}
-	conf, err := json.Marshal(M{"Domain": strings.TrimPrefix(a.url, "https://git.")})
-	if err != nil {
-		return err
-	}
-	data := map[string][]byte{"access.json": conf, "env.crt": pair.Cert, "env.key": pair.Key, "env-web": []byte(tokenValue), "tenants": []byte(strings.Join(tenants, " "))}
-	for _, file := range []string{"traefik", "access-ca.crt"} {
-		path := dir + "/" + file
-		if file == "access-ca.crt" {
-			path = "/etc/qlab/access-ca.crt"
-		}
-		if data[file], err = os.ReadFile(path); err != nil {
-			return err
-		}
-	}
-	for _, t := range tenants {
-		if data["age-"+t], err = os.ReadFile(keyPath(t)); err != nil {
-			return err
-		}
-	}
+	var err error
 	labels := M{"app": name}
 	meta := func() M { return M{"name": name, "namespace": ns} }
 	svc := object("v1", "Service", ns, name, M{"selector": labels, "ports": []M{{"name": "https", "port": 443, "targetPort": 8444}}})
@@ -152,7 +78,7 @@ func deployEditor(a api, tenants []string, ca []byte, pair, edge keyPair) error 
 		svc,
 		ingress,
 	} {
-		if err = apply(res); err != nil {
+		if err = resources.Apply(res); err != nil {
 			return err
 		}
 	}
@@ -165,17 +91,7 @@ func deployEditor(a api, tenants []string, ca []byte, pair, edge keyPair) error 
 	if err = retireEditor(); err != nil {
 		return err
 	}
-	if err = installWorkers(image, tenants, data); err != nil {
-		return err
-	}
-	issuer, err := getPair(dir+"/apps-ca.json", "", nil)
-	if err != nil {
-		return err
-	}
-	if err = installEdge(image, tenants); err != nil {
-		return err
-	}
-	return installMonitoring(image, tenants, data, issuer)
+	return nil
 }
 func editorDeployment(image string, labels M, credentials map[string][]byte) M {
 	const mount = "/run/qlab"

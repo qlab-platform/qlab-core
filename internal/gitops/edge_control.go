@@ -111,7 +111,7 @@ func (s *edgeServer) refreshPeer(name string, pinned edgeNode) error {
 	return nil
 }
 
-func deployController(image string, names []string, trust map[string][]byte) error {
+func deployController(resources applier, image string, names []string, trust map[string][]byte) error {
 	reader, err := token("reader", "read:repository")
 	if err != nil {
 		return err
@@ -124,7 +124,7 @@ func deployController(image string, names []string, trust map[string][]byte) err
 	pod["automountServiceAccountToken"] = true
 	pod["containers"].([]M)[0]["command"] = []string{"/opt/qlab/gitops", "control-gateway"}
 	policy := workerPolicy(edgeControl)
-	if err = monApply(
+	if err = monApply(resources,
 		M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(routeMap)},
 		M{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": meta, "automountServiceAccountToken": false},
 		M{"apiVersion": group + "/v1", "kind": "Role", "metadata": meta, "rules": []M{{"apiGroups": []string{""}, "resources": []string{"configmaps"}, "resourceNames": []string{routeMap}, "verbs": []string{"patch"}}}},

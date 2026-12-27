@@ -136,10 +136,10 @@ func gate(domain, sum string) error {
 		"volumeMounts":    []M{{"name": "bin", "mountPath": "/opt/qlab", "readOnly": true}}}
 	pod := M{"automountServiceAccountToken": false, "containers": []M{container}, "volumes": []M{{"name": "bin", "hostPath": M{"path": "/opt/qlab/gitops", "type": "File"}}}}
 	tpl := M{"metadata": M{"labels": labels, "annotations": M{"qlab.io/version": sum}}, "spec": pod}
-	if err := apply(object("apps/v1", "Deployment", ns, name, M{"selector": M{"matchLabels": labels}, "template": tpl})); err != nil {
+	if err := kubecli.Apply(object("apps/v1", "Deployment", ns, name, M{"selector": M{"matchLabels": labels}, "template": tpl})); err != nil {
 		return err
 	}
-	if err := apply(object("v1", "Service", ns, name, M{"selector": labels, "ports": []M{{"port": 8080, "targetPort": 8080}}})); err != nil {
+	if err := kubecli.Apply(object("v1", "Service", ns, name, M{"selector": labels, "ports": []M{{"port": 8080, "targetPort": 8080}}})); err != nil {
 		return err
 	}
 	_, err := kubecli.Run(nil, "-n", ns, "rollout", "status", "deploy/"+name, "--timeout=3m")
@@ -148,12 +148,12 @@ func gate(domain, sum string) error {
 func middlewares(tenant string) error {
 	ns := "tenant-" + tenant
 	headers := M{"customRequestHeaders": M{"Cookie": "", "Remote-User": "", "Remote-Groups": "", "Remote-Email": "", "Remote-Name": ""}, "customResponseHeaders": M{"Set-Cookie": ""}}
-	if err := apply(object("traefik.io/v1alpha1", "Middleware", ns, "qlab-scrub", M{"headers": headers})); err != nil {
+	if err := kubecli.Apply(object("traefik.io/v1alpha1", "Middleware", ns, "qlab-scrub", M{"headers": headers})); err != nil {
 		return err
 	}
 	for _, mode := range []string{"internal", "private"} {
 		auth := M{"address": fmt.Sprintf("http://publication-auth.qlab-auth.svc.cluster.local:8080/%s", mode), "maxResponseBodySize": 65536, "trustForwardHeader": false, "authRequestHeaders": []string{"Accept", "Cookie", "User-Agent"}}
-		if err := apply(object("traefik.io/v1alpha1", "Middleware", ns, "qlab-"+mode, M{"forwardAuth": auth})); err != nil {
+		if err := kubecli.Apply(object("traefik.io/v1alpha1", "Middleware", ns, "qlab-"+mode, M{"forwardAuth": auth})); err != nil {
 			return err
 		}
 	}

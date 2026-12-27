@@ -6,11 +6,8 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
-	"github.com/qlab-platform/qlab-core/internal/state"
 	"gopkg.in/yaml.v3"
 )
 
@@ -212,82 +209,6 @@ func (a api) createRepos() error {
 	return nil
 }
 
-func installPlatform(extra string) error {
-	for _, ns := range []string{"qlab-auth", "qlab-git", "qlab-infra", "qlab-system"} {
-		if err := apply(systemIngress(ns)); err != nil {
-			return err
-		}
-	}
-	if err := ensureBot(); err != nil {
-		return err
-	}
-	a, err := connect()
-	if err != nil {
-		return err
-	}
-	if err = registryNode(strings.TrimPrefix(a.url, "https://")); err != nil {
-		return err
-	}
-	// Endpoints may lag behind the Deployment rollout at Traefik.
-	for attempt := 0; attempt < 30; attempt++ {
-		err = a.call("GET", "/version", nil, nil)
-		if err == nil {
-			break
-		}
-		time.Sleep(time.Second)
-	}
-	if err != nil {
-		return fmt.Errorf("Forgejo ingress readiness: %w", err)
-	}
-	fmt.Println("Configuring Forgejo organizations and protected repositories")
-	if err = a.createRepos(); err != nil {
-		return err
-	}
-	if err = retireOwners(); err != nil {
-		return err
-	}
-	names, err := tenants(a, extra)
-	if err != nil {
-		return err
-	}
-	if err = a.wiki(); err != nil {
-		return err
-	}
-	fmt.Println("Installing Argo CD Core")
-	d, err := directory()
-	if err != nil {
-		return err
-	}
-	admin := d.Users["administrator"]
-	admin.Groups = []string{"forgejo-admins", "administrators"}
-	if err = installCore(a.url, admin); err != nil {
-		return err
-	}
-	if err = app(a, repo, "qlab-auth", "qlab-users", []M{{"group": "", "kind": "Secret"}}); err != nil {
-		return err
-	}
-	for _, n := range names {
-		if err = configureTenant(a, n); err != nil {
-			return err
-		}
-	}
-	for _, tenant := range names {
-		for _, part := range []string{"deployments", "publications", "resources", "network"} {
-			if err = waitSync("qlab-" + part + "-" + tenant); err != nil {
-				return err
-			}
-		}
-	}
-	if err = waitSync("qlab-users"); err != nil {
-		return err
-	}
-	if err = installEnvs(a, names); err != nil {
-		return err
-	}
-
-	fmt.Println("Repositories ready", a.url+"/qlab/users")
-	return state.Save(dir+"/enabled", []byte("qlab/users\n"))
-}
 func Generate() error {
 	if os.Getenv("ARGOCD_APP_NAME") == "qlab-users" {
 		return generateUsers()

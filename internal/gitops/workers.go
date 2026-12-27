@@ -119,14 +119,14 @@ func workerCredentials(name string, editor map[string][]byte, reader string) map
 	return data
 }
 
-func installWorkers(image string, tenants []string, editor map[string][]byte) error {
+func installWorkers(resources applier, image string, tenants []string, editor map[string][]byte) error {
 	reader, err := token("reader", "read:repository")
 	if err != nil {
 		return err
 	}
 	for _, tenant := range tenants {
 		for _, r := range secretRoles(tenant) {
-			if err := apply(r); err != nil {
+			if err := resources.Apply(r); err != nil {
 				return err
 			}
 		}
@@ -138,7 +138,7 @@ func installWorkers(image string, tenants []string, editor map[string][]byte) er
 			{"apiVersion": "v1", "kind": "Secret", "metadata": M{"namespace": selfNS, "name": name + "-credentials"}, "data": data},
 			workerPolicy(name),
 		} {
-			if err = apply(resource); err != nil {
+			if err = resources.Apply(resource); err != nil {
 				return err
 			}
 		}
@@ -154,7 +154,7 @@ func installWorkers(image string, tenants []string, editor map[string][]byte) er
 				return err
 			}
 		}
-		if err = apply(workerDeployment(name, image, data)); err != nil {
+		if err = resources.Apply(workerDeployment(name, image, data)); err != nil {
 			return err
 		}
 		if _, err = kubecli.Run(nil, "-n", selfNS, "rollout", "status", "deployment/"+name, "--timeout=3m"); err != nil {

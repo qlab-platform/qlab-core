@@ -1,13 +1,14 @@
-package gitops
+package installer
 
 import (
 	"encoding/json"
-	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/dynamic"
-	"k8s.io/client-go/rest"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 )
 
 func TestInventoryOwnership(t *testing.T) {
@@ -50,14 +51,14 @@ func TestInventoryOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inv := &inventory{client: client, current: map[string]types.UID{}}
-	obj := object("v1", "Service", selfNS, "demo", M{})
+	inv := &Session{client: client, current: map[string]types.UID{}}
+	obj := M{"apiVersion": "v1", "kind": "Service", "metadata": M{"name": "demo", "namespace": selfNS}, "spec": M{}}
 	managedBy = "someone-else"
-	if inv.reconcile(obj, "Service", "demo") == nil || patched {
+	if inv.Apply(obj) == nil || patched {
 		t.Fatal("adopted foreign service")
 	}
 	managedBy = "qlab-gitops"
-	if err = inv.reconcile(obj, "Service", "demo"); err != nil {
+	if err = inv.Apply(obj); err != nil {
 		t.Fatal(err)
 	}
 	if !patched || inv.current["Service/demo"] != "a" || obj["metadata"].(M)["uid"] != nil {

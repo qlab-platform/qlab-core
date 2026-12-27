@@ -26,35 +26,16 @@ import (
 //go:embed core.yaml.gz
 var core []byte
 
-func apply(obj any) error {
-	if m, ok := obj.(M); ok && installing != nil {
-		meta, _ := m["metadata"].(M)
-		kind, _ := m["kind"].(string)
-		name, _ := meta["name"].(string)
-		if gvr, tracked := selfKinds[kind]; tracked && meta["namespace"] == selfNS {
-			if m["apiVersion"] != gvr.GroupVersion().String() || name == "" {
-				return fmt.Errorf("invalid managed %s manifest", kind)
-			}
-			return installing.reconcile(m, kind, name)
-		}
-	}
-	data, err := json.Marshal(obj)
-	if err != nil {
-		return err
-	}
-	_, err = kubecli.Run(data, "apply", "--server-side", "--field-manager=qlab-gitops", "-f", "-")
-	return err
-}
 func metadata(name string) M { return M{"name": name, "namespace": "argocd"} }
 func secret(name string, data map[string][]byte, labels M) error {
 	m := metadata(name)
 	if labels != nil {
 		m["labels"] = labels
 	}
-	return apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": m, "data": data})
+	return kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": m, "data": data})
 }
 func installCore(url string, admin User) error {
-	if err := apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": "argocd"}}); err != nil {
+	if err := kubecli.Apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": "argocd"}}); err != nil {
 		return err
 	}
 	seed, err := yaml.Marshal(admin)
@@ -64,7 +45,7 @@ func installCore(url string, admin User) error {
 	if err = secret("qlab-admin", map[string][]byte{"admin.yaml": seed, "domain": []byte(strings.TrimPrefix(url, "https://git."))}, nil); err != nil {
 		return err
 	}
-	if err = apply(M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": metadata("qlab-plugin"), "data": M{"plugin.yaml": `apiVersion: argoproj.io/v1alpha1
+	if err = kubecli.Apply(M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": metadata("qlab-plugin"), "data": M{"plugin.yaml": `apiVersion: argoproj.io/v1alpha1
 kind: ConfigManagementPlugin
 metadata:
   name: qlab
@@ -184,11 +165,11 @@ func app(a api, slug, ns, name string, kinds []M) error {
 	}
 	server := "https://kubernetes.default.svc"
 	dest := M{"server": server, "namespace": ns}
-	if err = apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "AppProject", "metadata": metadata(name), "spec": M{"sourceRepos": []string{url}, "destinations": []M{dest}, "namespaceResourceWhitelist": kinds}}); err != nil {
+	if err = kubecli.Apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "AppProject", "metadata": metadata(name), "spec": M{"sourceRepos": []string{url}, "destinations": []M{dest}, "namespaceResourceWhitelist": kinds}}); err != nil {
 		return err
 	}
 	prune := strings.HasSuffix(slug, "/publications") || strings.HasSuffix(slug, "/network")
-	err = apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": metadata(name), "spec": M{"project": name, "destination": dest, "source": M{"repoURL": url, "targetRevision": "main", "path": ".", "plugin": M{"name": "qlab"}}, "syncPolicy": M{"automated": M{"selfHeal": true, "prune": prune, "allowEmpty": prune}, "syncOptions": []string{"ServerSideApply=true"}, "retry": M{"limit": 3}}}})
+	err = kubecli.Apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": metadata(name), "spec": M{"project": name, "destination": dest, "source": M{"repoURL": url, "targetRevision": "main", "path": ".", "plugin": M{"name": "qlab"}}, "syncPolicy": M{"automated": M{"selfHeal": true, "prune": prune, "allowEmpty": prune}, "syncOptions": []string{"ServerSideApply=true"}, "retry": M{"limit": 3}}}})
 	if err == nil && (prune || strings.HasSuffix(slug, "/deployments") || slug == "qlab/resources") {
 		_, err = kubecli.Run(nil, "-n", "argocd", "annotate", "applications.argoproj.io", name, "argocd.argoproj.io/refresh=hard", "--overwrite")
 	}

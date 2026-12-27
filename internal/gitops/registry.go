@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/state"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
@@ -192,5 +193,5 @@ func (a api) registry(tenant string) error {
 	if err != nil {
 		return err
 	}
-	return apply(M{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/dockerconfigjson", "metadata": M{"name": pullSecret, "namespace": "tenant-" + tenant}, "data": map[string][]byte{".dockerconfigjson": data}})
+	return kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/dockerconfigjson", "metadata": M{"name": pullSecret, "namespace": "tenant-" + tenant}, "data": map[string][]byte{".dockerconfigjson": data}})
 }

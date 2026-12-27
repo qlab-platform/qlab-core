@@ -1,4 +1,4 @@
-package gitops
+package installer
 
 import (
 	"context"
@@ -24,9 +24,12 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
+type M = map[string]any
+
+const selfNS = "qlab-self"
 const ownerKey = "qlab.io/managed-by"
 const ownerValue = "qlab-installer"
-const inventoryFile = dir + "/self-inventory.json"
+const inventoryFile = "/etc/qlab/gitops/self-inventory.json"
 
 // Only stateless, namespaced objects are eligible. Never prune credentials,
 // configuration, claims, tenant resources or cluster-scoped objects.
@@ -42,16 +45,14 @@ var selfKinds = map[string]schema.GroupVersionResource{
 	"RoleBinding":         {Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "rolebindings"},
 }
 
-type inventory struct {
+type Session struct {
 	client            dynamic.Interface
 	previous, current map[string]types.UID
 }
 
 // Only the serialized CLI installation enters this scope. Standalone gateway
 // commands and worker loops must never prune a partial set of manifests.
-var installing *inventory
-
-func Install(extra string) error {
+func Run(install func(*Session) error) error {
 	cfg, err := clientcmd.BuildConfigFromFlags("", "/etc/rancher/k3s/k3s.yaml")
 	if err != nil {
 		return err
@@ -61,7 +62,7 @@ func Install(extra string) error {
 	if err != nil {
 		return err
 	}
-	inv := &inventory{client: client, current: map[string]types.UID{}}
+	inv := &Session{client: client, current: map[string]types.UID{}}
 	raw, err := os.ReadFile(inventoryFile)
 	if err == nil {
 		if err = json.Unmarshal(raw, &inv.previous); err != nil {
@@ -70,15 +71,13 @@ func Install(extra string) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	installing = inv
-	defer func() { installing = nil }()
-	if err = installPlatform(extra); err != nil {
+	if err = install(inv); err != nil {
 		return err
 	}
 	return inv.finish()
 }
 
-func (in *inventory) resource(kind string) dynamic.ResourceInterface {
+func (in *Session) resource(kind string) dynamic.ResourceInterface {
 	return in.client.Resource(selfKinds[kind]).Namespace(selfNS)
 }
 
@@ -94,7 +93,7 @@ func managed(o *unstructured.Unstructured) bool {
 	return false
 }
 
-func (in *inventory) reconcile(obj M, kind, name string) error {
+func (in *Session) reconcile(obj M, kind, name string) error {
 	key := kind + "/" + name
 	api := in.resource(kind)
 	ctx := context.Background()
@@ -142,7 +141,7 @@ func (in *inventory) reconcile(obj M, kind, name string) error {
 	return nil
 }
 
-func (in *inventory) prune(key string, uid types.UID) error {
+func (in *Session) prune(key string, uid types.UID) error {
 	kind, name, ok := strings.Cut(key, "/")
 	if _, allowed := selfKinds[kind]; !allowed || !ok || len(validation.IsDNS1123Subdomain(name)) != 0 || uid == "" {
 		return fmt.Errorf("invalid inventory entry %q", key)
@@ -168,7 +167,7 @@ func (in *inventory) prune(key string, uid types.UID) error {
 	return nil
 }
 
-func (in *inventory) finish() error {
+func (in *Session) finish() error {
 	if len(in.current) == 0 {
 		return errors.New("empty qlab-self inventory")
 	}
@@ -191,4 +190,18 @@ func (in *inventory) finish() error {
 		return err
 	}
 	return state.Save(inventoryFile, b)
+}
+func (in *Session) Apply(obj any) error {
+	if m, ok := obj.(M); ok {
+		meta, _ := m["metadata"].(M)
+		kind, _ := m["kind"].(string)
+		name, _ := meta["name"].(string)
+		if gvr, tracked := selfKinds[kind]; tracked && meta["namespace"] == selfNS {
+			if m["apiVersion"] != gvr.GroupVersion().String() || name == "" {
+				return fmt.Errorf("invalid managed %s manifest", kind)
+			}
+			return in.reconcile(m, kind, name)
+		}
+	}
+	return kubecli.Apply(obj)
 }

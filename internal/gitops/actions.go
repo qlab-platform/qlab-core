@@ -103,14 +103,14 @@ func ActionsTest(tenant, file string) error {
 		return err
 	}
 	const ns = "qlab-ci"
-	if err = apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns}}); err != nil {
+	if err = kubecli.Apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns}}); err != nil {
 		return err
 	}
 	name := "smoke-" + tenant
 	labels := M{"app": name}
 	peer := M{"namespaceSelector": M{"matchLabels": M{"kubernetes.io/metadata.name": "kube-system"}}, "podSelector": M{"matchLabels": M{"app.kubernetes.io/name": "traefik"}}}
 	policy := M{"podSelector": M{"matchLabels": labels}, "policyTypes": []string{"Ingress", "Egress"}, "egress": []M{{"to": []M{peer}, "ports": []M{{"protocol": "TCP", "port": 8443}}}}}
-	if err = apply(object("networking.k8s.io/v1", "NetworkPolicy", ns, name, policy)); err != nil {
+	if err = kubecli.Apply(object("networking.k8s.io/v1", "NetworkPolicy", ns, name, policy)); err != nil {
 		return err
 	}
 	ca, err := os.ReadFile("/etc/qlab/access-ca.crt")
@@ -138,7 +138,7 @@ func ActionsTest(tenant, file string) error {
 		}
 	}()
 	data := map[string][]byte{"token": []byte(runner.Token), "ca.crt": ca, "config.yaml": []byte("cache:\n  enabled: false\ncontainer:\n  docker_host: '-'\n")}
-	if err = apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": M{"name": name, "namespace": ns}, "data": data}); err != nil {
+	if err = kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": M{"name": name, "namespace": ns}, "data": data}); err != nil {
 		return err
 	}
 	defer kubecli.Run(nil, "-n", ns, "delete", "secret", name, "--ignore-not-found")
@@ -151,7 +151,7 @@ func ActionsTest(tenant, file string) error {
 		"hostAliases": []M{{"ip": string(ip), "hostnames": []string{strings.TrimPrefix(a.url, "https://")}}}, "containers": []M{container}, "volumes": []M{{"name": "bin", "hostPath": M{"path": path, "type": "File"}}, {"name": "config", "secret": M{"secretName": name}}, {"name": "work", "emptyDir": M{"sizeLimit": "128Mi"}}, {"name": "tmp", "emptyDir": M{"sizeLimit": "32Mi"}}}}
 	pod := object("v1", "Pod", ns, name, spec)
 	pod["metadata"].(M)["labels"] = labels
-	if err = apply(pod); err != nil {
+	if err = kubecli.Apply(pod); err != nil {
 		return err
 	}
 	defer kubecli.Run(nil, "-n", ns, "delete", "pod", name, "--ignore-not-found", "--timeout=45s")

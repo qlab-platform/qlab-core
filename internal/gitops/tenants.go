@@ -14,7 +14,7 @@ import (
 
 func configureTenant(a api, name string) error {
 	ns := "tenant-" + name
-	if err := apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns, "labels": M{"pod-security.kubernetes.io/enforce": "restricted", "pod-security.kubernetes.io/audit": "restricted", "pod-security.kubernetes.io/warn": "restricted"}}}); err != nil {
+	if err := kubecli.Apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns, "labels": M{"pod-security.kubernetes.io/enforce": "restricted", "pod-security.kubernetes.io/audit": "restricted", "pod-security.kubernetes.io/warn": "restricted"}}}); err != nil {
 		return err
 	}
 	if err := a.registry(name); err != nil {
@@ -36,17 +36,17 @@ func configureTenant(a api, name string) error {
 	pods := M{"matchExpressions": []M{{"key": "app", "operator": "Exists"}}}
 	pol := M{"podSelector": pods, "policyTypes": []string{"Ingress", "Egress"}, "ingress": []M{{"from": []M{traefik}, "ports": []M{{"port": "http", "protocol": "TCP"}}}}}
 	pol["ingress"] = append(pol["ingress"].([]M), appMetricsIngress())
-	if err := apply(dnsPolicy(ns, pods)); err != nil {
+	if err := kubecli.Apply(dnsPolicy(ns, pods)); err != nil {
 		return err
 	}
-	if err := apply(object("networking.k8s.io/v1", "NetworkPolicy", ns, "apps", pol)); err != nil {
+	if err := kubecli.Apply(object("networking.k8s.io/v1", "NetworkPolicy", ns, "apps", pol)); err != nil {
 		return err
 	}
 	if _, err := kubecli.Run(nil, "-n", ns, "delete", "networkpolicy", "proxy-default", "--ignore-not-found"); err != nil {
 		return err
 	}
 	// Give operator-generated init containers defaults before quota admission.
-	if err := apply(defaultLimits(ns)); err != nil {
+	if err := kubecli.Apply(defaultLimits(ns)); err != nil {
 		return err
 	}
 	for _, kind := range []string{"resources", "deployments", "publications", "network"} {
@@ -75,7 +75,7 @@ func configureTenant(a api, name string) error {
 			}
 			// Release the previous storage cap only after Argo has installed its replacement.
 			quota := M{"hard": M{"count/deployments.apps": "8", "count/ingresses.networking.k8s.io": "12", "count/clusters.postgresql.cnpg.io": "3", "pods": "25", "limits.ephemeral-storage": "8Gi"}}
-			if err := apply(object("v1", "ResourceQuota", ns, "sandbox", quota)); err != nil {
+			if err := kubecli.Apply(object("v1", "ResourceQuota", ns, "sandbox", quota)); err != nil {
 				return err
 			}
 		}

@@ -133,7 +133,7 @@ func Gateway(args []string) error {
 		if err != nil || !chatID.Match(id) {
 			return errors.New("expected numeric chat ID")
 		}
-		if err = apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta(notifyName), "data": map[string][]byte{"token": token, "chat-id": id}}); err != nil {
+		if err = kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta(notifyName), "data": map[string][]byte{"token": token, "chat-id": id}}); err != nil {
 			return errors.New("cannot update notifier secret")
 		}
 		fmt.Println("Saved. The notifier reloads credentials automatically.")
@@ -298,10 +298,10 @@ func Gateway(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err = installEdge(string(image), tenants); err != nil {
+	if err = installEdge(standalone{}, string(image), tenants); err != nil {
 		return err
 	}
-	if err = installProm(string(image), tenants); err != nil {
+	if err = installProm(standalone{}, string(image), tenants); err != nil {
 		return err
 	}
 	if args[0] == "install-gateway" {
@@ -322,7 +322,7 @@ func Gateway(args []string) error {
 	return nil
 }
 
-func installEdge(image string, names []string) error {
+func installEdge(resources applier, image string, names []string) error {
 	_, legacyErr := os.Stat(dir + "/edge.key")
 	keys, err := filepath.Glob(dir + "/edge-peer-*.key")
 	if err != nil {
@@ -379,7 +379,7 @@ func installEdge(image string, names []string) error {
 			return err
 		}
 	}
-	if err = deployController(image, names, trust); err != nil {
+	if err = deployController(resources, image, names, trust); err != nil {
 		return err
 	}
 	var apps []string
@@ -406,7 +406,7 @@ func installEdge(image string, names []string) error {
 		if err != nil {
 			return err
 		}
-		if err = deployPeer(image, domain, app, id, n, data); err != nil {
+		if err = deployPeer(resources, image, domain, app, id, n, data); err != nil {
 			return err
 		}
 		apps = append(apps, app)
@@ -417,7 +417,7 @@ func deployedEdges() []string {
 	b, _ := os.ReadFile(dir + "/edge-apps")
 	return strings.Fields(string(b))
 }
-func deployPeer(image, domain, app, id string, n edgeNode, data map[string][]byte) error {
+func deployPeer(resources applier, image, domain, app, id string, n edgeNode, data map[string][]byte) error {
 	c := M{"name": app, "image": image, "imagePullPolicy": "Never", "command": []string{"/opt/qlab/gitops", "serve-gateway"}, "env": []M{{"name": "QLAB_GATEWAY", "value": id}, {"name": "QLAB_DOMAIN", "value": domain}, {"name": "SSL_CERT_FILE", "value": "/run/qlab/roots"}, {"name": "CREDENTIALS_DIRECTORY", "value": "/run/qlab"}}, "securityContext": hardened(), "resources": monResources("384Mi"),
 		"volumeMounts":   []M{{"name": "credentials", "mountPath": "/run/qlab", "readOnly": true}, {"name": "cache", "mountPath": "/cache"}, {"name": "policy", "mountPath": "/run/policy", "readOnly": true}},
 		"readinessProbe": M{"httpGet": M{"path": "/ready", "port": 9103}, "periodSeconds": 5}}
@@ -428,7 +428,7 @@ func deployPeer(image, domain, app, id string, n edgeNode, data map[string][]byt
 	spec["ingress"] = []M{{"from": []M{{"podSelector": M{"matchLabels": M{"app": "prom-qlab"}}}}, "ports": []M{{"port": 9103}}}}
 	egress := spec["egress"].([]M)
 	spec["egress"] = []M{egress[0], M{"to": []M{{"ipBlock": M{"cidr": n.Endpoint + "/32"}}}, "ports": []M{{"port": 51820, "protocol": "UDP"}}}}
-	if err := monApply(policy, monPVC(app), monService(app, 9103), M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta(app), "data": data}, monDeploy(app, 65532, []M{c}, volumes, nil, data)); err != nil {
+	if err := monApply(resources, policy, monPVC(app), monService(app, 9103), M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta(app), "data": data}, monDeploy(app, 65532, []M{c}, volumes, nil, data)); err != nil {
 		return err
 	}
 	_, err := kubecli.Run(nil, "-n", selfNS, "rollout", "status", "deployment/"+app, "--timeout=2m")

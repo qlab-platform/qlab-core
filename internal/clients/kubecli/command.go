@@ -2,6 +2,7 @@ package kubecli
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -21,4 +22,13 @@ func Run(data []byte, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("kubectl %s failed: %w", args[0], err)
 	}
 	return b, nil
+}
+
+func Apply(obj any) error {
+	data, err := json.Marshal(obj)
+	if err != nil {
+		return err
+	}
+	_, err = Run(data, "apply", "--server-side", "--field-manager=qlab-gitops", "-f", "-")
+	return err
 }

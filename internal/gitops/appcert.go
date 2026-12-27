@@ -13,6 +13,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
@@ -110,5 +111,5 @@ func appTLS(tenant, domain string) error {
 	if err != nil {
 		return err
 	}
-	return apply(M{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls", "metadata": M{"name": "qlab-apps-tls", "namespace": "tenant-" + tenant}, "data": map[string][]byte{"tls.crt": pair.Cert, "tls.key": pair.Key}})
+	return kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls", "metadata": M{"name": "qlab-apps-tls", "namespace": "tenant-" + tenant}, "data": map[string][]byte{"tls.crt": pair.Cert, "tls.key": pair.Key}})
 }

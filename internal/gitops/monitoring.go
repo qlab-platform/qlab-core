@@ -43,9 +43,9 @@ func monDeploy(name string, uid int, containers, volumes []M, extra M, hash any)
 	b, _ := json.Marshal(hash)
 	return object("apps/v1", "Deployment", selfNS, name, M{"strategy": M{"type": "Recreate"}, "replicas": 1, "revisionHistoryLimit": 1, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels, "annotations": M{"qlab/config": fmt.Sprintf("%x", sha256.Sum256(b))}}, "spec": pod}})
 }
-func monApply(items ...M) error {
+func monApply(resources applier, items ...M) error {
 	for _, item := range items {
-		if err := apply(item); err != nil {
+		if err := resources.Apply(item); err != nil {
 			return err
 		}
 	}
@@ -66,9 +66,9 @@ func metricsRole(name, namespace string) []M {
 		{"apiVersion": group + "/v1", "kind": prefix + "RoleBinding", "metadata": meta, "roleRef": M{"apiGroup": group, "kind": prefix + "Role", "name": meta["name"]}, "subjects": []M{{"kind": "ServiceAccount", "name": name, "namespace": selfNS}}},
 	}
 }
-func installProm(image string, tenants []string) error {
+func installProm(resources applier, image string, tenants []string) error {
 	const name = "prom-qlab"
-	if err := monApply(M{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": monMeta(name), "automountServiceAccountToken": false}); err != nil {
+	if err := monApply(resources, M{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": monMeta(name), "automountServiceAccountToken": false}); err != nil {
 		return err
 	}
 	targets := []string{"", selfNS}
@@ -76,7 +76,7 @@ func installProm(image string, tenants []string) error {
 		targets = append(targets, "tenant-"+id)
 	}
 	for _, ns := range targets {
-		if err := monApply(metricsRole(name, ns)...); err != nil {
+		if err := monApply(resources, metricsRole(name, ns)...); err != nil {
 			return err
 		}
 	}
@@ -124,7 +124,7 @@ func installProm(image string, tenants []string) error {
 	spec["ingress"] = append(spec["ingress"].([]M), proxyIngress())
 	service := monService(name, 9090)
 	service["spec"].(M)["ports"] = append(service["spec"].(M)["ports"].([]M), proxyPort())
-	return monApply(policy, monPVC(name), service, M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(name), "data": files}, monDeploy(name, 65534, []M{prom, exporter, metricsProxy()}, volumes, M{"serviceAccountName": name}, files))
+	return monApply(resources, policy, monPVC(name), service, M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(name), "data": files}, monDeploy(name, 65534, []M{prom, exporter, metricsProxy()}, volumes, M{"serviceAccountName": name}, files))
 }
 
 func persisted(name string) ([]byte, error) {
@@ -137,7 +137,7 @@ func persisted(name string) ([]byte, error) {
 	return b, err
 }
 
-func installMonitoring(image string, tenants []string, editor map[string][]byte, ca keyPair) error {
+func installMonitoring(resources applier, image string, tenants []string, editor map[string][]byte, ca keyPair) error {
 	var state struct{ Domain, GrafanaClient string }
 	raw, err := os.ReadFile("/etc/qlab/access.json")
 	if err != nil {
@@ -146,13 +146,13 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 	if json.Unmarshal(raw, &state) != nil || state.GrafanaClient == "" {
 		return errors.New("run bootstrap access with the installation domain to enable Grafana OIDC")
 	}
-	if err = installProm(image, tenants); err != nil {
+	if err = installProm(resources, image, tenants); err != nil {
 		return err
 	}
-	if err = monApply(logResources(tenants)...); err != nil {
+	if err = monApply(resources, logResources(tenants)...); err != nil {
 		return err
 	}
-	if err = deployNotifier(image); err != nil {
+	if err = deployNotifier(resources, image); err != nil {
 		return err
 	}
 	host := "grafana.self." + state.Domain
@@ -218,7 +218,7 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 	eg := spec["egress"].([]M)
 	eg[1] = metricsEgress()
 	spec["egress"] = append(eg, logEgress())
-	if err = monApply(policy, monPVC(grafana), monService(grafana, 3000),
+	if err = monApply(resources, policy, monPVC(grafana), monService(grafana, 3000),
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta("grafana-sync"), "data": syncData},
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta("grafana-config"), "data": settings},
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta("grafana-tls"), "type": "kubernetes.io/tls", "data": map[string][]byte{"tls.crt": edge.Cert, "tls.key": edge.Key}},
@@ -230,7 +230,7 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 			return err
 		}
 	}
-	// Keep legacy PVCs and deployments available for rollback.
+	// Stop legacy replicas before inventory cleanup. PVCs are retained.
 	for _, t := range tenants {
 		if t == "qlab" {
 			continue

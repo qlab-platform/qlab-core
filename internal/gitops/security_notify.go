@@ -123,7 +123,7 @@ func NotifySecurity() error {
 		time.Sleep(30 * time.Second)
 	}
 }
-func deployNotifier(image string) error {
+func deployNotifier(resources applier, image string) error {
 	b, err := kubecli.Run(nil, "-n", selfNS, "get", "svc", "prom-qlab", "-o", "jsonpath={.spec.clusterIP}")
 	if err != nil {
 		return err
@@ -142,5 +142,5 @@ func deployNotifier(image string) error {
 			{"toEndpoints": []M{{"matchLabels": M{"k8s:io.kubernetes.pod.namespace": "kube-system", "k8s:k8s-app": "kube-dns"}}}, "toPorts": []M{{"ports": []M{{"port": "53", "protocol": "ANY"}}, "rules": M{"dns": []M{{"matchName": "api.telegram.org"}}}}}},
 			{"toFQDNs": []M{{"matchName": "api.telegram.org"}}, "toPorts": []M{{"ports": []M{{"port": "443", "protocol": "TCP"}}}}},
 		}})
-	return monApply(policy, M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(notifyName), "data": M{"ca.crt": string(roots)}}, monDeploy(notifyName, 65532, []M{c}, volumes, nil, roots))
+	return monApply(resources, policy, M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(notifyName), "data": M{"ca.crt": string(roots)}}, monDeploy(notifyName, 65532, []M{c}, volumes, nil, roots))
 }
