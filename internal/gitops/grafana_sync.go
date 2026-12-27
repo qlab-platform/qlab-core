@@ -123,15 +123,20 @@ func (g dashboardAPI) reconcile(a api, tenants []string) error {
 	}
 	var failures []error
 	for _, t := range append([]string{"qlab"}, tenants...) {
-		if ids[t] == 0 {
-			var out struct{ OrgID int }
-			if err = g.request("POST", "/orgs", M{"name": t}, &out); err != nil {
-				return err
+		ensureOrg := func(name string) (dashboardAPI, error) {
+			if ids[name] == 0 {
+				var out struct{ OrgID int }
+				if err := g.request("POST", "/orgs", M{"name": name}, &out); err != nil {
+					return g, err
+				}
+				ids[name] = out.OrgID
 			}
-			ids[t] = out.OrgID
-		}
-		if ids[t] == 0 {
-			return errors.New("invalid organization ID")
+			if ids[name] <= 0 || (strings.HasPrefix(name, "logs:") && ids[name] == 1) {
+				return g, errors.New("invalid organization ID")
+			}
+			scoped := g
+			scoped.org = ids[name]
+			return scoped, nil
 		}
 		local := grants{}
 		if t != "qlab" {
@@ -144,8 +149,22 @@ func (g dashboardAPI) reconcile(a api, tenants []string) error {
 				failures = append(failures, fmt.Errorf("%s/access unavailable: %w", t, e))
 			}
 		}
-		scoped := g
-		scoped.org = ids[t]
+		if t != "qlab" {
+			logs, e := ensureOrg("logs:" + t)
+			if e == nil {
+				e = logs.syncMembers(t, users, directory, local, true)
+			}
+			if e == nil {
+				e = logs.ensureLogs(t)
+			}
+			if e != nil {
+				failures = append(failures, fmt.Errorf("logs %s: %w", t, e))
+			}
+		}
+		scoped, e := ensureOrg(t)
+		if e != nil {
+			return e
+		}
 		if err = scoped.syncOrg(t, users, directory, local); err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", t, err))
 		}
@@ -176,7 +195,7 @@ func grafanaAccess(u grafUser, tenant string, d Directory, local grants) (string
 	return "Viewer", false
 }
 
-func (g dashboardAPI) syncOrg(t string, users []grafUser, d Directory, local grants) error {
+func (g dashboardAPI) syncMembers(t string, users []grafUser, d Directory, local grants, logsOnly bool) error {
 	path := fmt.Sprintf("/orgs/%d/users", g.org)
 	var members []grafUser
 	if err := g.request("GET", path, nil, &members); err != nil {
@@ -192,6 +211,9 @@ func (g dashboardAPI) syncOrg(t string, users []grafUser, d Directory, local gra
 			continue
 		}
 		role, private := grafanaAccess(u, t, d, local)
+		if logsOnly && !private {
+			role = ""
+		}
 		old := existing[u.ID]
 		if role != old {
 			url := path + "/" + strconv.Itoa(u.ID)
@@ -212,10 +234,17 @@ func (g dashboardAPI) syncOrg(t string, users []grafUser, d Directory, local gra
 			readers[u.ID] = true
 		}
 	}
-	if t != "qlab" {
+	if t != "qlab" && !logsOnly {
 		if err := g.privateFolder(readers); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (g dashboardAPI) syncOrg(t string, users []grafUser, d Directory, local grants) error {
+	if err := g.syncMembers(t, users, d, local, false); err != nil {
+		return err
 	}
 	if err := g.ensureFolder("public", "Public"); err != nil {
 		return err
@@ -227,6 +256,11 @@ func (g dashboardAPI) syncOrg(t string, users []grafUser, d Directory, local gra
 		}
 	} else if err != nil {
 		return err
+	}
+	if t == "qlab" {
+		if err := g.ensureLogs(t); err != nil {
+			return err
+		}
 	}
 	if err := g.ensureDashboard(t, false); err != nil {
 		return err
@@ -339,4 +373,12 @@ func (g dashboardAPI) ensureDashboard(t string, private bool) error {
 		return nil
 	}
 	return g.request("PATCH", "/org/preferences", M{"homeDashboardUID": uid}, nil)
+}
+
+func (g dashboardAPI) ensureLogs(t string) error {
+	err := g.request("GET", "/datasources/uid/qlab-logs", nil, nil)
+	if err == notFound {
+		return g.request("POST", "/datasources", logSource(t), nil)
+	}
+	return err
 }

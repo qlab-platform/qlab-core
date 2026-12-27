@@ -222,6 +222,14 @@ qlab-envs обслуживает HTTPS и создаёт PR через Forgejo. 
 
 Grafana and per-organization Prometheus instances run in `qlab-self`. On upgrade run `bootstrap access <domain>` before `bootstrap gitops` to register the OIDC client. Provide DNS for `grafana.self.<domain>` and trust the apps CA. See [dashboards and access roles](internal/gitops/wiki/Grafana.md).
 
+### Логи подов
+
+При установке и обновлении через `bootstrap gitops` в `qlab-self` создаётся один Deployment `qlab-logs` с Alloy и Loki. Alloy читает логи через Kubernetes API с правами Role в `qlab-self` и настроенных `tenant-*`. Идентификатор Loki берётся из namespace Kubernetes. Grafana передаёт его через серверный заголовок X-Scope-OrgID. Доступ к порту 3100 ограничен политикой Cilium. [Доступ и запросы LogQL](internal/gitops/wiki/Grafana.md).
+
+Loki хранит данные на локальном PVC (запрос 1 GiB), там же Alloy сохраняет позиции чтения. Компактор удаляет данные старше 7 дней с задержкой. У local-path запрос объёма не гарантирует жёсткую квоту. Следите за свободным местом на узле. Установка рассчитана на один экземпляр без репликации. При простое сборщика короткоживущие поды могут исчезнуть до чтения.
+
+Будущую проверку JSON добавляйте в `loki.process "format"` в [pods.alloy](internal/gitops/pods.alloy), сохраняя выбор тенанта по данным Kubernetes. Не используйте поля сообщения для маршрутизации между тенантами.
+
 ## QLab Gateway с ручным DNS
 
 На отдельной Ubuntu VPS нужны публичный IPv4, свободные TCP 80/443 и UDP 51820 и поддержка WireGuard. Разрешите эти порты в облачном firewall. Зарезервируйте 10.77.0.1 и 10.77.0.2 на VPS. На сервере QLab нужен исходящий UDP 51820. Сначала установите QLab с публичным базовым доменом. Для существующей установки обновите bootstrap и выполните `sudo ./bootstrap gitops`. Локальные домены .test для публичных сертификатов не подходят.

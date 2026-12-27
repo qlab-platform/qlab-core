@@ -148,6 +148,9 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 			return err
 		}
 	}
+	if err = monApply(logResources(tenants)...); err != nil {
+		return err
+	}
 	if err = deployNotifier(image); err != nil {
 		return err
 	}
@@ -213,6 +216,7 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 	spec["ingress"].([]M)[0]["ports"] = []M{{"port": 3000}}
 	eg := spec["egress"].([]M)
 	eg[1] = M{"to": []M{{"podSelector": M{"matchExpressions": []M{{"key": "app", "operator": "In", "values": promNames(tenants)}}}}}, "ports": []M{{"port": 9090}}}
+	spec["egress"] = append(eg, logEgress())
 	if err = monApply(policy, monPVC(grafana), monService(grafana, 3000),
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta("grafana-sync"), "data": syncData},
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta("grafana-config"), "data": settings},
@@ -220,7 +224,7 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 		monDeploy(grafana, 472, []M{main, sync}, volumes, M{"hostAliases": aliases}, []any{settings, syncData}), ing); err != nil {
 		return err
 	}
-	for _, n := range append(promNames(tenants), grafana) {
+	for _, n := range append(promNames(tenants), "qlab-logs", grafana) {
 		if _, err = kube(nil, "-n", selfNS, "rollout", "status", "deployment/"+n, "--timeout=3m"); err != nil {
 			return err
 		}
