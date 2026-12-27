@@ -1,4 +1,4 @@
-package gitops
+package notifications
 
 import (
 	"encoding/json"
@@ -18,10 +18,13 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 )
 
-const notifyName = "qlab-telegram"
+type M = map[string]any
 
-var botToken = regexp.MustCompile("^[0-9]+:[a-zA-Z0-9_-]+$")
-var chatID = regexp.MustCompile("^-?[0-9]+$")
+const selfNS = manifests.SelfNS
+const Name = "qlab-telegram"
+
+var BotToken = regexp.MustCompile("^[0-9]+:[a-zA-Z0-9_-]+$")
+var ChatID = regexp.MustCompile("^-?[0-9]+$")
 
 type alertList struct {
 	Status string
@@ -112,7 +115,7 @@ func NotifySecurity() error {
 		token, _ := os.ReadFile("/run/notify/token")
 		chat, _ := os.ReadFile("/run/notify/chat-id")
 		t, id := strings.TrimSpace(string(token)), strings.TrimSpace(string(chat))
-		if botToken.MatchString(t) && chatID.MatchString(id) {
+		if BotToken.MatchString(t) && ChatID.MatchString(id) {
 			if last != id {
 				clear(sent)
 				last = id
@@ -124,7 +127,7 @@ func NotifySecurity() error {
 		time.Sleep(30 * time.Second)
 	}
 }
-func deployNotifier(resources applier, image string) error {
+func Install(resources manifests.Applier, image string) error {
 	b, err := kubecli.Run(nil, "-n", selfNS, "get", "svc", "prom-qlab", "-o", "jsonpath={.spec.clusterIP}")
 	if err != nil {
 		return err
@@ -133,15 +136,15 @@ func deployNotifier(resources applier, image string) error {
 	if err != nil {
 		return err
 	}
-	c := M{"name": notifyName, "image": image, "imagePullPolicy": "Never", "command": []string{"/opt/qlab/gitops", "notify-security"}, "securityContext": manifests.Hardened(), "resources": manifests.Resources("128Mi"),
+	c := M{"name": Name, "image": image, "imagePullPolicy": "Never", "command": []string{"/opt/qlab/gitops", "notify-security"}, "securityContext": manifests.Hardened(), "resources": manifests.Resources("128Mi"),
 		"env":          []M{{"name": "QLAB_PROM_IP", "value": string(b)}, {"name": "SSL_CERT_FILE", "value": "/trust/ca.crt"}},
 		"volumeMounts": []M{{"name": "notify", "mountPath": "/run/notify", "readOnly": true}, {"name": "trust", "mountPath": "/trust", "readOnly": true}}}
-	volumes := []M{{"name": "notify", "secret": M{"secretName": notifyName, "optional": true, "defaultMode": 0440}}, {"name": "trust", "configMap": M{"name": notifyName}}}
-	policy := manifests.Object("cilium.io/v2", "CiliumNetworkPolicy", selfNS, notifyName, M{
-		"endpointSelector": M{"matchLabels": M{"app": notifyName}}, "ingress": []M{}, "egress": []M{
+	volumes := []M{{"name": "notify", "secret": M{"secretName": Name, "optional": true, "defaultMode": 0440}}, {"name": "trust", "configMap": M{"name": Name}}}
+	policy := manifests.Object("cilium.io/v2", "CiliumNetworkPolicy", selfNS, Name, M{
+		"endpointSelector": M{"matchLabels": M{"app": Name}}, "ingress": []M{}, "egress": []M{
 			{"toEndpoints": []M{{"matchLabels": M{"app": "prom-qlab"}}}, "toPorts": []M{{"ports": []M{{"port": "9090", "protocol": "TCP"}}}}},
 			{"toEndpoints": []M{{"matchLabels": M{"k8s:io.kubernetes.pod.namespace": "kube-system", "k8s:k8s-app": "kube-dns"}}}, "toPorts": []M{{"ports": []M{{"port": "53", "protocol": "ANY"}}, "rules": M{"dns": []M{{"matchName": "api.telegram.org"}}}}}},
 			{"toFQDNs": []M{{"matchName": "api.telegram.org"}}, "toPorts": []M{{"ports": []M{{"port": "443", "protocol": "TCP"}}}}},
 		}})
-	return manifests.ApplyAll(resources, policy, M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": manifests.Meta(notifyName), "data": M{"ca.crt": string(roots)}}, manifests.Deployment(notifyName, 65532, []M{c}, volumes, nil, roots))
+	return manifests.ApplyAll(resources, policy, M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": manifests.Meta(Name), "data": M{"ca.crt": string(roots)}}, manifests.Deployment(Name, 65532, []M{c}, volumes, nil, roots))
 }

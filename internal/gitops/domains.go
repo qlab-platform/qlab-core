@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/netip"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"golang.org/x/net/publicsuffix"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
@@ -162,18 +162,6 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 	return nil
 }
 
-type edgeNode struct {
-	Enabled      bool
-	Endpoint     string
-	PublicKey    string `yaml:"publicKey"`
-	Platform     bool
-	Publications bool
-}
-
-func (n edgeNode) valid() bool {
-	ip, err := netip.ParseAddr(n.Endpoint)
-	return err == nil && ip.Is4() && ip.IsGlobalUnicast() && !ip.IsPrivate() && keyOK(n.PublicKey)
-}
 func (a api) edgeSnapshot(slug string) (map[string][]byte, error) {
 	path := "/repos/" + slug
 	var ref struct{ Commit struct{ ID string } }
@@ -197,19 +185,19 @@ func (a api) edgeSnapshot(slug string) (map[string][]byte, error) {
 	}
 	return out, nil
 }
-func (a api) nodes() (map[string]edgeNode, error) {
+func (a api) nodes() (map[string]gateway.Node, error) {
 	files, err := a.edgeSnapshot("qlab/gateways")
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]edgeNode{}
+	out := map[string]gateway.Node{}
 	for k, b := range files {
 		if !strings.HasPrefix(k, "nodes/") {
 			continue
 		}
 		name := strings.TrimSuffix(strings.TrimPrefix(k, "nodes/"), ".yaml")
-		var n edgeNode
-		if !label.MatchString(name) || decode(b, &n) != nil || !n.valid() {
+		var n gateway.Node
+		if !label.MatchString(name) || decode(b, &n) != nil || !n.Valid() {
 			return nil, fmt.Errorf("invalid gateway %s", k)
 		}
 		for _, old := range out {

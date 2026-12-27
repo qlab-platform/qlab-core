@@ -1,4 +1,4 @@
-package gitops
+package gateway
 
 import (
 	"context"
@@ -62,7 +62,7 @@ func (a *edgeAudit) allow(addr string, login bool, now int64) bool {
 	a.clients[ip] = v
 	return v.count <= limit
 }
-func (s *edgeServer) observePolicy(n edgeNode, routes map[string]edgeTarget) {
+func (s *edgeServer) observePolicy(n Node, routes map[string]Target) {
 	b, _ := json.Marshal([]any{n, routes})
 	d := sha256.Sum256(b)
 	if s.audit.digest != d && s.audit.digest != [32]byte{} {

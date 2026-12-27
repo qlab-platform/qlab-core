@@ -2,15 +2,15 @@ package gitops
 
 import (
 	"crypto/rand"
-
-	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
-	"github.com/qlab-platform/qlab-core/internal/manifests"
-	"github.com/qlab-platform/qlab-core/internal/observability"
-	"github.com/qlab-platform/qlab-core/internal/state"
-
 	"encoding/json"
 	"errors"
 	"os"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/notifications"
+	"github.com/qlab-platform/qlab-core/internal/observability"
+	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
 func persisted(name string) ([]byte, error) {
@@ -38,7 +38,7 @@ func installMonitoring(resources applier, image string, tenants []string, editor
 	if err = manifests.ApplyAll(resources, observability.LogResources(tenants)...); err != nil {
 		return err
 	}
-	if err = deployNotifier(resources, image); err != nil {
+	if err = notifications.Install(resources, image); err != nil {
 		return err
 	}
 	host := "grafana.self." + state.Domain
@@ -91,5 +91,5 @@ func installMonitoring(resources applier, image string, tenants []string, editor
 }
 
 func installProm(resources applier, image string, tenants []string) error {
-	return observability.InstallProm(resources, image, tenants, deployedEdges(), notifyName)
+	return observability.InstallProm(resources, image, tenants, deployedEdges(), notifications.Name)
 }

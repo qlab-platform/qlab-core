@@ -1,4 +1,4 @@
-package gitops
+package gateway
 
 import (
 	"context"
@@ -21,6 +21,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
+
 	proxyproto "github.com/pires/go-proxyproto"
 	"golang.org/x/crypto/acme"
 	"golang.org/x/crypto/acme/autocert"
@@ -32,18 +34,18 @@ import (
 // Each gateway gets a separate in-process IP stack. A peer can only reach
 // listeners on this stack, never a socket on the K3s host.
 type edgeTunnel struct {
-	node    edgeNode
+	node    Node
 	dev     *device.Device
 	stack   *netstack.Net
 	servers []*http.Server
 }
-type edgeTarget struct {
+type Target struct {
 	Host     string
 	Gateways []string
 	Platform bool
 }
 type edgeTable struct {
-	routes  map[string]edgeTarget
+	routes  map[string]Target
 	expires time.Time
 }
 type edgeServer struct {
@@ -57,72 +59,16 @@ type edgeServer struct {
 	key     []byte
 }
 
-func (s *edgeServer) lookup(name string, n edgeNode, host string) (edgeTarget, bool) {
+func (s *edgeServer) lookup(name string, n Node, host string) (Target, bool) {
 	table := s.table.Load()
 	if table == nil || time.Now().After(table.expires) || !n.Enabled {
-		return edgeTarget{}, false
+		return Target{}, false
 	}
 	t, ok := table.routes[host]
 	return t, ok && (t.Platform && n.Platform || !t.Platform && n.Publications) && (len(t.Gateways) == 0 || slices.Contains(t.Gateways, name))
 }
 
-func (s *edgeServer) routes(a api, tenants []string) (map[string]edgeTarget, error) {
-	base := s.domain
-	out := map[string]edgeTarget{}
-	for _, prefix := range []string{"git.", "auth.", "grafana.self.", "envs.self."} {
-		h := prefix + base
-		out[h] = edgeTarget{Host: h, Platform: true}
-	}
-	claimed := map[string]string{}
-	for _, tenant := range tenants {
-		files, err := a.edgeSnapshot(tenant + "/publications")
-		if err != nil {
-			return nil, err
-		}
-		for k, b := range files {
-			if !strings.HasPrefix(k, "domains/") {
-				continue
-			}
-			z := strings.TrimSuffix(strings.TrimPrefix(k, "domains/"), ".yaml")
-			var c domainClaim
-			if validZone(z, base) && decode(b, &c) == nil && c.Enabled && verifyZone(z, a.challenge(tenant, z)) {
-				if claimed[z] != "" {
-					return nil, errors.New("domain conflict")
-				}
-				claimed[z] = tenant
-			}
-		}
-		for k, b := range files {
-			if !strings.HasPrefix(k, "routes/") {
-				continue
-			}
-			name := strings.TrimSuffix(strings.TrimPrefix(k, "routes/"), ".yaml")
-			var p publication
-			if !label.MatchString(name) || decode(b, &p) != nil || p.Visibility == "none" {
-				continue
-			}
-			if _, err := route(base, tenant, name, b); err != nil {
-				return nil, err
-			}
-			host := name + "." + tenant + ".apps." + base
-			target := edgeTarget{Host: p.origin(host), Gateways: p.Gateways}
-			if p.DefaultDomain == nil || *p.DefaultDomain {
-				out[host] = target
-			}
-			for _, h := range p.Domains {
-				if claimed[zone(h)] != tenant {
-					continue
-				}
-				if _, ok := out[h]; ok {
-					return nil, errors.New("host conflict")
-				}
-				out[h] = target
-			}
-		}
-	}
-	return out, nil
-}
-func (s *edgeServer) handler(name string, n edgeNode) http.Handler {
+func (s *edgeServer) handler(name string, n Node) http.Handler {
 	redirect := s.certs.HTTPHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://"+strings.TrimSuffix(r.Host, ":80")+r.URL.RequestURI(), http.StatusPermanentRedirect)
 	}))
@@ -167,7 +113,7 @@ func (t *edgeTunnel) close() {
 	}
 	t.dev.Close()
 }
-func (s *edgeServer) start(name string, n edgeNode) (*edgeTunnel, error) {
+func (s *edgeServer) start(name string, n Node) (*edgeTunnel, error) {
 	addr := netip.MustParseAddr("10.77.0.1")
 	tun, stack, err := netstack.CreateNetTUN([]netip.Addr{addr}, nil, 1280)
 	if err != nil {
@@ -302,9 +248,9 @@ func (s *edgeServer) dialACME(ctx context.Context, network, address string) (net
 }
 func ServeGateway() error {
 	name := os.Getenv("QLAB_GATEWAY")
-	var peer edgeNode
+	var peer Node
 	raw, err := os.ReadFile("/run/qlab/peer")
-	if err != nil || !label.MatchString(name) || json.Unmarshal(raw, &peer) != nil || !peer.valid() {
+	if err != nil || !endpoints.Name.MatchString(name) || json.Unmarshal(raw, &peer) != nil || !peer.Valid() {
 		return errors.New("invalid pinned gateway")
 	}
 	root := os.Getenv("CREDENTIALS_DIRECTORY") + "/"
@@ -369,4 +315,42 @@ func ServeGateway() error {
 		}
 	}()
 	return (&http.Server{Addr: ":9103", Handler: mux, ReadHeaderTimeout: 5 * time.Second}).ListenAndServe()
+}
+
+func (s *edgeServer) refreshPeer(name string, pinned Node) error {
+	var snap Snapshot
+	b, err := os.ReadFile("/run/policy/snapshot")
+	if err != nil || json.Unmarshal(b, &snap) != nil || !snap.Until.After(time.Now()) || snap.Until.After(time.Now().Add(3*time.Minute)) {
+		return errors.New("waiting for current gateway policy")
+	}
+	n := snap.Nodes[name]
+	if n.Endpoint != pinned.Endpoint || n.PublicKey != pinned.PublicKey {
+		n = Node{}
+	}
+	s.mu.Lock()
+	t := s.tunnels[name]
+	if t != nil && t.node != n {
+		delete(s.tunnels, name)
+		s.table.Store(nil)
+	}
+	s.mu.Unlock()
+	if t != nil && t.node != n {
+		t.close()
+		t = nil
+	}
+	if n.Enabled && t == nil {
+		t, err = s.start(name, n)
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.tunnels[name] = t
+		s.mu.Unlock()
+	}
+	if !n.Enabled {
+		snap.Routes = nil
+	}
+	s.observePolicy(n, snap.Routes)
+	s.table.Store(&edgeTable{snap.Routes, snap.Until})
+	return nil
 }

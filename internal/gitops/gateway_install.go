@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/notifications"
 	"github.com/qlab-platform/qlab-core/internal/state"
 
 	_ "embed"
@@ -18,7 +20,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,10 +35,6 @@ var remoteSetup string
 const edgeName = "qlab-gateway"
 const edgeRepo = "/repos/qlab/gateways"
 
-func keyOK(s string) bool {
-	b, e := base64.StdEncoding.Strict().DecodeString(s)
-	return e == nil && len(b) == 32 && len(s) == 44 && s != base64.StdEncoding.EncodeToString(make([]byte, 32))
-}
 func gatewayKey(name string) (*ecdh.PrivateKey, error) {
 	if !label.MatchString(name) {
 		return nil, errors.New("invalid gateway name")
@@ -60,7 +57,7 @@ func gatewayKey(name string) (*ecdh.PrivateKey, error) {
 	}
 	return ecdh.X25519().NewPrivateKey(raw)
 }
-func (a api) writeNode(name string, n edgeNode, remove bool) error {
+func (a api) writeNode(name string, n gateway.Node, remove bool) error {
 	var ref struct{ Commit struct{ ID string } }
 	if err := a.call("GET", edgeRepo+"/branches/main", nil, &ref); err != nil {
 		return err
@@ -80,7 +77,7 @@ func (a api) writeNode(name string, n edgeNode, remove bool) error {
 	}
 	file := M{"path": path, "operation": "create", "content": base64.StdEncoding.EncodeToString(b)}
 	if curr.SHA != "" {
-		var old edgeNode
+		var old gateway.Node
 		if decode(curr.Content, &old) != nil || n.Endpoint != old.Endpoint || n.PublicKey != old.PublicKey {
 			return errors.New("remove previous gateway before changing identity")
 		}
@@ -125,16 +122,16 @@ func Gateway(args []string) error {
 		fmt.Print("Telegram bot token (hidden) > ")
 		token, err := term.ReadPassword(0)
 		fmt.Println()
-		if err != nil || !botToken.Match(token) {
+		if err != nil || !notifications.BotToken.Match(token) {
 			return errors.New("invalid token format")
 		}
 		fmt.Print("Telegram chat ID (hidden) > ")
 		id, err := term.ReadPassword(0)
 		fmt.Println()
-		if err != nil || !chatID.Match(id) {
+		if err != nil || !notifications.ChatID.Match(id) {
 			return errors.New("expected numeric chat ID")
 		}
-		if err = kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": manifests.Meta(notifyName), "data": map[string][]byte{"token": token, "chat-id": id}}); err != nil {
+		if err = kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": manifests.Meta(notifications.Name), "data": map[string][]byte{"token": token, "chat-id": id}}); err != nil {
 			return errors.New("cannot update notifier secret")
 		}
 		fmt.Println("Saved. The notifier reloads credentials automatically.")
@@ -230,10 +227,10 @@ func Gateway(args []string) error {
 				return fmt.Errorf("SSH proof failed, automatic rollback in 180 seconds: %w", err)
 			}
 		}
-		if !keyOK(*peer) {
+		if !gateway.ValidKey(*peer) {
 			return errors.New("invalid peer key")
 		}
-		n := edgeNode{Enabled: true, PublicKey: *peer, Endpoint: ip.String(), Platform: *platform, Publications: true}
+		n := gateway.Node{Enabled: true, PublicKey: *peer, Endpoint: ip.String(), Platform: *platform, Publications: true}
 		if old, ok := nodes[*name]; ok {
 			n.Enabled = old.Enabled
 			n.Publications = old.Publications
@@ -291,7 +288,7 @@ func Gateway(args []string) error {
 	if args[0] == "list" {
 		return nil
 	}
-	fmt.Print(manualDNS(domain, names, tenants, nodes))
+	fmt.Print(gateway.ManualDNS(domain, names, tenants, nodes))
 	if args[0] == "dns" {
 		return nil
 	}
@@ -407,7 +404,7 @@ func installEdge(resources applier, image string, names []string) error {
 		if err != nil {
 			return err
 		}
-		if err = deployPeer(resources, image, domain, app, id, n, data); err != nil {
+		if err = gateway.DeployPeer(resources, image, domain, app, id, n, data); err != nil {
 			return err
 		}
 		apps = append(apps, app)
@@ -418,24 +415,6 @@ func deployedEdges() []string {
 	b, _ := os.ReadFile(dir + "/edge-apps")
 	return strings.Fields(string(b))
 }
-func deployPeer(resources applier, image, domain, app, id string, n edgeNode, data map[string][]byte) error {
-	c := M{"name": app, "image": image, "imagePullPolicy": "Never", "command": []string{"/opt/qlab/gitops", "serve-gateway"}, "env": []M{{"name": "QLAB_GATEWAY", "value": id}, {"name": "QLAB_DOMAIN", "value": domain}, {"name": "SSL_CERT_FILE", "value": "/run/qlab/roots"}, {"name": "CREDENTIALS_DIRECTORY", "value": "/run/qlab"}}, "securityContext": manifests.Hardened(), "resources": manifests.Resources("384Mi"),
-		"volumeMounts":   []M{{"name": "credentials", "mountPath": "/run/qlab", "readOnly": true}, {"name": "cache", "mountPath": "/cache"}, {"name": "policy", "mountPath": "/run/policy", "readOnly": true}},
-		"readinessProbe": M{"httpGet": M{"path": "/ready", "port": 9103}, "periodSeconds": 5}}
-	volumes := []M{{"name": "policy", "configMap": M{"name": routeMap}}, {"name": "credentials", "secret": M{"secretName": app, "defaultMode": 0440}}, {"name": "cache", "persistentVolumeClaim": M{"claimName": app}}}
-	policy := editorPolicy(M{"app": app})
-	policy["metadata"] = manifests.Meta(app)
-	spec := policy["spec"].(M)
-	spec["ingress"] = []M{{"from": []M{{"podSelector": M{"matchLabels": M{"app": "prom-qlab"}}}}, "ports": []M{{"port": 9103}}}}
-	egress := spec["egress"].([]M)
-	spec["egress"] = []M{egress[0], M{"to": []M{{"ipBlock": M{"cidr": n.Endpoint + "/32"}}}, "ports": []M{{"port": 51820, "protocol": "UDP"}}}}
-	if err := manifests.ApplyAll(resources, policy, manifests.PVC(app), manifests.Service(app, 9103), M{"apiVersion": "v1", "kind": "Secret", "metadata": manifests.Meta(app), "data": data}, manifests.Deployment(app, 65532, []M{c}, volumes, nil, data)); err != nil {
-		return err
-	}
-	_, err := kubecli.Run(nil, "-n", selfNS, "rollout", "status", "deployment/"+app, "--timeout=2m")
-	return err
-}
-
 func gatewayMetrics() ([]byte, error) {
 	var out []byte
 	for _, app := range deployedEdges() {
@@ -454,48 +433,6 @@ func gatewayMetrics() ([]byte, error) {
 
 // Keep each CNAME pool homogeneous. A publications-only gateway must never
 // receive traffic intended for a platform endpoint.
-func manualDNS(domain string, names, tenants []string, nodes map[string]edgeNode) string {
-	var b strings.Builder
-	var apps, platform []string
-	for _, id := range names {
-		n := nodes[id]
-		if !n.Enabled {
-			continue
-		}
-		fmt.Fprintf(&b, "%s.edge.%s. A %s\n", id, domain, n.Endpoint)
-		if n.Platform {
-			platform = append(platform, n.Endpoint)
-		}
-		if n.Publications {
-			apps = append(apps, n.Endpoint)
-		}
-	}
-	pool := func(label string, ips []string) {
-		for _, ip := range ips {
-			fmt.Fprintf(&b, "%s.%s. A %s\n", label, domain, ip)
-		}
-	}
-	label := "edge"
-	pool(label, apps)
-	if len(platform) > 0 {
-		if !slices.Equal(platform, apps) {
-			label = "platform-edge"
-			pool(label, platform)
-		}
-		for _, h := range []string{"git", "auth", "grafana.self", "envs.self"} {
-			fmt.Fprintf(&b, "%s.%s. CNAME %s.%s.\n", h, domain, label, domain)
-		}
-	}
-	if len(apps) > 0 {
-		for _, t := range tenants {
-			fmt.Fprintf(&b, "*.%s.apps.%s. CNAME edge.%s.\n", t, domain, domain)
-		}
-	}
-	return b.String()
-}
-
-// Report what the gateway actually exports. A counter cannot attest to the
-// complete remote ruleset, so avoid claiming that the VPS is compliant.
 func GatewayHealth() error {
 	edges := deployedEdges()
 	if len(edges) == 0 {

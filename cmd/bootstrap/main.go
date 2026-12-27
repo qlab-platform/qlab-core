@@ -11,8 +11,10 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/access"
 	"github.com/qlab-platform/qlab-core/internal/base"
 	"github.com/qlab-platform/qlab-core/internal/components"
+	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/gitops"
 	"github.com/qlab-platform/qlab-core/internal/host"
+	"github.com/qlab-platform/qlab-core/internal/notifications"
 	"github.com/qlab-platform/qlab-core/internal/observability"
 )
 
@@ -30,11 +32,11 @@ func run() error {
 			fmt.Println(buildVersion())
 			return nil
 		case "notify-security":
-			return gitops.NotifySecurity()
+			return notifications.NotifySecurity()
 		case "control-gateway":
 			return gitops.ControlEdge()
 		case "serve-gateway":
-			return gitops.ServeGateway()
+			return gateway.ServeGateway()
 		case "grafana-sync":
 			return gitops.GrafanaSync()
 		case "worker-ready":
