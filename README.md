@@ -220,7 +220,7 @@ qlab-envs обслуживает HTTPS и создаёт PR через Forgejo. 
 
 ## Grafana
 
-Grafana and per-organization Prometheus instances run in `qlab-self`. On upgrade run `bootstrap access <domain>` before `bootstrap gitops` to register the OIDC client. Provide DNS for `grafana.self.<domain>` and trust the apps CA. See [dashboards and access roles](internal/gitops/wiki/Grafana.md).
+Grafana and one shared Prometheus run in `qlab-self`. Tenant data sources use prom-label-proxy on port 8080. The platform uses port 9090. Upgrades keep the prom-qlab volume and scale old tenant deployments to zero after Grafana sync. Old tenant PVCs are retained without merging their history. On upgrade run `bootstrap access <domain>` before `bootstrap gitops` to register the OIDC client. Provide DNS for `grafana.self.<domain>` and trust the apps CA. See [dashboards and access roles](internal/gitops/wiki/Grafana.md).
 
 ### Логи подов
 

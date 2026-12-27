@@ -298,7 +298,7 @@ func Gateway(args []string) error {
 	if err = installEdge(string(image), tenants); err != nil {
 		return err
 	}
-	if err = installProm(string(image), "qlab", tenants); err != nil {
+	if err = installProm(string(image), tenants); err != nil {
 		return err
 	}
 	if args[0] == "install-gateway" {

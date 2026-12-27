@@ -249,12 +249,7 @@ func (g dashboardAPI) syncOrg(t string, users []grafUser, d Directory, local gra
 	if err := g.ensureFolder("public", "Public"); err != nil {
 		return err
 	}
-	source := M{"uid": "qlab-metrics", "type": "prometheus", "access": "proxy", "name": "Prometheus", "url": "http://prom-" + t + ":9090", "isDefault": true, "jsonData": M{"timeInterval": "30s", "httpMethod": "POST"}}
-	if err := g.request("GET", "/datasources/uid/qlab-metrics", nil, nil); err == notFound {
-		if err = g.request("POST", "/datasources", source, nil); err != nil {
-			return err
-		}
-	} else if err != nil {
+	if err := g.ensureMetrics(t); err != nil {
 		return err
 	}
 	if t == "qlab" {

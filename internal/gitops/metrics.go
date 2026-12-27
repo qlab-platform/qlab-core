@@ -17,7 +17,7 @@ import (
 	"k8s.io/client-go/rest"
 )
 
-// Each Prometheus has a loopback-only exporter and a namespace-scoped account.
+// Shared Prometheus scrapes a loopback exporter with read access to configured namespaces.
 // Only numeric usage, workload and pod names are exposed, never spec/env/labels.
 func ServeMetrics(tenant string) error {
 	if !label.MatchString(tenant) {
@@ -43,19 +43,20 @@ func ServeMetrics(tenant string) error {
 			if raw, e := os.ReadFile("/run/qlab-host/metrics"); e == nil {
 				text += string(raw)
 			}
-			if err == nil {
-				part, e := namespaceMetrics(ctx, client, selfNS, "self")
-				if e == nil {
-					text += part
-				}
+			// A failed namespace must not suppress healthy tenants.
+			if part, e := namespaceMetrics(ctx, client, selfNS, "self"); e == nil {
+				text += part
 			}
 			for _, t := range strings.Fields(os.Getenv("QLAB_TENANTS")) {
-				if err != nil {
-					break
+				part, e := metrics(ctx, client, t)
+				if e != nil {
+					text += fmt.Sprintf("qlab_metrics_available{tenant=%q} 0\n", t)
+					continue
 				}
-				var part string
-				part, err = metrics(ctx, client, t)
 				text += part
+			}
+			if text != "" {
+				err = nil
 			}
 		} else {
 			text, err = metrics(ctx, client, tenant)

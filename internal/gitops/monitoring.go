@@ -62,17 +62,14 @@ func metricsRole(name, namespace string) []M {
 		{"apiVersion": group + "/v1", "kind": prefix + "RoleBinding", "metadata": meta, "roleRef": M{"apiGroup": group, "kind": prefix + "Role", "name": meta["name"]}, "subjects": []M{{"kind": "ServiceAccount", "name": name, "namespace": selfNS}}},
 	}
 }
-func installProm(image, tenant string, tenants []string) error {
-	name := "prom-" + tenant
+func installProm(image string, tenants []string) error {
+	const name = "prom-qlab"
 	if err := monApply(M{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": monMeta(name), "automountServiceAccountToken": false}); err != nil {
 		return err
 	}
-	targets := []string{"tenant-" + tenant}
-	if tenant == "qlab" {
-		targets = []string{"", selfNS}
-		for _, id := range tenants {
-			targets = append(targets, "tenant-"+id)
-		}
+	targets := []string{"", selfNS}
+	for _, id := range tenants {
+		targets = append(targets, "tenant-"+id)
 	}
 	for _, ns := range targets {
 		if err := monApply(metricsRole(name, ns)...); err != nil {
@@ -86,12 +83,11 @@ func installProm(image, tenant string, tenants []string) error {
 		{"name": "data", "persistentVolumeClaim": M{"claimName": name}},
 		{"name": "token", "projected": M{"sources": []M{{"serviceAccountToken": M{"path": "token", "expirationSeconds": 3600}}, {"configMap": M{"name": "kube-root-ca.crt", "items": []M{{"key": "ca.crt", "path": "ca.crt"}}}}}}},
 	}
-	exporter := M{"name": "collector", "image": image, "imagePullPolicy": "Never", "command": []string{"/opt/qlab/gitops", "tenant-metrics", tenant}, "securityContext": hardened(), "resources": monResources("192Mi"), "volumeMounts": []M{{"name": "token", "mountPath": secretPath, "readOnly": true}}}
-	if tenant == "qlab" {
-		volumes = append(volumes, M{"name": "host-stats", "configMap": M{"name": "qlab-host", "optional": true}})
-		exporter["volumeMounts"] = append(exporter["volumeMounts"].([]M), M{"name": "host-stats", "mountPath": "/run/qlab-host", "readOnly": true})
-		exporter["env"] = []M{{"name": "QLAB_TENANTS", "value": strings.Join(tenants, " ")}}
-	}
+	exporter := M{"name": "collector", "image": image, "imagePullPolicy": "Never", "command": []string{"/opt/qlab/gitops", "tenant-metrics", "qlab"}, "securityContext": hardened(), "resources": monResources("192Mi"), "volumeMounts": []M{{"name": "token", "mountPath": secretPath, "readOnly": true}}}
+
+	volumes = append(volumes, M{"name": "host-stats", "configMap": M{"name": "qlab-host", "optional": true}})
+	exporter["volumeMounts"] = append(exporter["volumeMounts"].([]M), M{"name": "host-stats", "mountPath": "/run/qlab-host", "readOnly": true})
+	exporter["env"] = []M{{"name": "QLAB_TENANTS", "value": strings.Join(tenants, " ")}}
 	prom := M{"name": "prometheus", "image": "docker.io/prom/prometheus:v3.17.0", "imagePullPolicy": "IfNotPresent", "securityContext": hardened(), "resources": monResources("384Mi"),
 		"args":           []string{"--config.file=/config/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=7d", "--storage.tsdb.retention.size=512MB", "--query.max-concurrency=4"},
 		"volumeMounts":   []M{{"name": "config", "mountPath": "/config", "readOnly": true}, {"name": "data", "mountPath": "/prometheus"}},
@@ -101,27 +97,26 @@ func installProm(image, tenant string, tenants []string) error {
 		"ingress":          []M{{"fromEndpoints": []M{{"matchLabels": M{"app": grafana}}}, "toPorts": []M{{"ports": []M{{"port": "9090", "protocol": "TCP"}}}}}},
 		"egress":           []M{{"toEntities": []string{"kube-apiserver", "host"}, "toPorts": []M{{"ports": []M{{"port": "6443", "protocol": "TCP"}}}}}},
 	})
-	if tenant == "qlab" {
-		policy["spec"].(M)["ingress"].([]M)[0]["fromEndpoints"] = []M{{"matchLabels": M{"app": grafana}}, {"matchLabels": M{"app": notifyName}}}
-		for i, edgeName := range deployedEdges() {
-			ip, err := kube(nil, "-n", selfNS, "get", "svc", edgeName, "-o", "jsonpath={.spec.clusterIP}")
-			if err != nil {
-				return err
-			}
-			if i == 0 {
-				cfg += "- job_name: gateway\n  static_configs:\n"
-			}
-			cfg += "  - targets: ['" + string(ip) + ":9103']\n"
-			spec := policy["spec"].(M)
-			spec["egress"] = append(spec["egress"].([]M), M{"toEndpoints": []M{{"matchLabels": M{"app": edgeName}}}, "toPorts": []M{{"ports": []M{{"port": "9103", "protocol": "TCP"}}}}})
+
+	policy["spec"].(M)["ingress"].([]M)[0]["fromEndpoints"] = []M{{"matchLabels": M{"app": grafana}}, {"matchLabels": M{"app": notifyName}}}
+	for i, edgeName := range deployedEdges() {
+		ip, err := kube(nil, "-n", selfNS, "get", "svc", edgeName, "-o", "jsonpath={.spec.clusterIP}")
+		if err != nil {
+			return err
 		}
+		if i == 0 {
+			cfg += "- job_name: gateway\n  static_configs:\n"
+		}
+		cfg += "  - targets: ['" + string(ip) + ":9103']\n"
+		spec := policy["spec"].(M)
+		spec["egress"] = append(spec["egress"].([]M), M{"toEndpoints": []M{{"matchLabels": M{"app": edgeName}}}, "toPorts": []M{{"ports": []M{{"port": "9103", "protocol": "TCP"}}}}})
 	}
-	files := M{"prometheus.yml": cfg}
-	if tenant == "qlab" {
-		files["prometheus.yml"] = cfg + "rule_files: ['/config/alerts.yml']\n"
-		files["alerts.yml"] = securityRules
-	}
-	return monApply(policy, monPVC(name), monService(name, 9090), M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(name), "data": files}, monDeploy(name, 65534, []M{prom, exporter}, volumes, M{"serviceAccountName": name}, files))
+	files := M{"prometheus.yml": cfg + "rule_files: ['/config/alerts.yml']\n", "alerts.yml": securityRules}
+	spec := policy["spec"].(M)
+	spec["ingress"] = append(spec["ingress"].([]M), proxyIngress())
+	service := monService(name, 9090)
+	service["spec"].(M)["ports"] = append(service["spec"].(M)["ports"].([]M), proxyPort())
+	return monApply(policy, monPVC(name), service, M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(name), "data": files}, monDeploy(name, 65534, []M{prom, exporter, metricsProxy()}, volumes, M{"serviceAccountName": name}, files))
 }
 
 func persisted(name string) ([]byte, error) {
@@ -143,10 +138,8 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 	if json.Unmarshal(raw, &state) != nil || state.GrafanaClient == "" {
 		return errors.New("run bootstrap access with the installation domain to enable Grafana OIDC")
 	}
-	for _, t := range append([]string{"qlab"}, tenants...) {
-		if err := installProm(image, t, tenants); err != nil {
-			return err
-		}
+	if err = installProm(image, tenants); err != nil {
+		return err
 	}
 	if err = monApply(logResources(tenants)...); err != nil {
 		return err
@@ -215,7 +208,7 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 	spec := policy["spec"].(M)
 	spec["ingress"].([]M)[0]["ports"] = []M{{"port": 3000}}
 	eg := spec["egress"].([]M)
-	eg[1] = M{"to": []M{{"podSelector": M{"matchExpressions": []M{{"key": "app", "operator": "In", "values": promNames(tenants)}}}}}, "ports": []M{{"port": 9090}}}
+	eg[1] = metricsEgress()
 	spec["egress"] = append(eg, logEgress())
 	if err = monApply(policy, monPVC(grafana), monService(grafana, 3000),
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta("grafana-sync"), "data": syncData},
@@ -224,18 +217,26 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 		monDeploy(grafana, 472, []M{main, sync}, volumes, M{"hostAliases": aliases}, []any{settings, syncData}), ing); err != nil {
 		return err
 	}
-	for _, n := range append(promNames(tenants), "qlab-logs", grafana) {
+	for _, n := range []string{"prom-qlab", "qlab-logs", grafana} {
 		if _, err = kube(nil, "-n", selfNS, "rollout", "status", "deployment/"+n, "--timeout=3m"); err != nil {
 			return err
 		}
 	}
-	return nil
-}
-
-func promNames(tenants []string) []string {
-	names := []string{"prom-qlab"}
+	// Keep legacy PVCs and deployments available for rollback.
 	for _, t := range tenants {
-		names = append(names, "prom-"+t)
+		if t == "qlab" {
+			continue
+		}
+		name := "deployment/prom-" + t
+		found, e := kube(nil, "-n", selfNS, "get", name, "--ignore-not-found", "-o", "name")
+		if e != nil {
+			return e
+		}
+		if len(found) > 0 {
+			if _, e = kube(nil, "-n", selfNS, "scale", name, "--replicas=0"); e != nil {
+				return e
+			}
+		}
 	}
-	return names
+	return nil
 }
