@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 
@@ -112,7 +113,7 @@ func gatewayRoutes(base string, a api, tenants []string) (map[string]gateway.Tar
 			}
 			z := strings.TrimSuffix(strings.TrimPrefix(k, "domains/"), ".yaml")
 			var c domainClaim
-			if validZone(z, base) && decode(b, &c) == nil && c.Enabled && verifyZone(z, a.challenge(tenant, z)) {
+			if validZone(z, base) && config.Decode(b, &c) == nil && c.Enabled && verifyZone(z, a.challenge(tenant, z)) {
 				if claimed[z] != "" {
 					return nil, errors.New("domain conflict")
 				}
@@ -125,7 +126,7 @@ func gatewayRoutes(base string, a api, tenants []string) (map[string]gateway.Tar
 			}
 			name := strings.TrimSuffix(strings.TrimPrefix(k, "routes/"), ".yaml")
 			var p publication
-			if !label.MatchString(name) || decode(b, &p) != nil || p.Visibility == "none" {
+			if !label.MatchString(name) || config.Decode(b, &p) != nil || p.Visibility == "none" {
 				continue
 			}
 			if _, err := route(base, tenant, name, b); err != nil {

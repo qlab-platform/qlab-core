@@ -4,18 +4,20 @@ import (
 	"encoding/base64"
 	"strings"
 	"testing"
+
+	"github.com/qlab-platform/qlab-core/internal/identity"
 )
 
 func TestUsers(t *testing.T) {
 	hash := "$argon2id$v=19$m=65536,t=3,p=2$" + base64.RawStdEncoding.EncodeToString(make([]byte, 16)) + "$" + base64.RawStdEncoding.EncodeToString(make([]byte, 32))
 	sample := "users:\n  fad.egor05:\n    displayname: Egor\n    email: egor@example.org\n    password: '" + hash + "'\n    groups: [acme, administrators]\n"
 	admin := User{Email: "administrator@qlab.test", Password: "retained"}
-	got, err := merge([]byte(sample), admin)
+	got, err := identity.Merge([]byte(sample), admin)
 	if err != nil || len(got.Users) != 2 || got.Users["administrator"].Password != "retained" {
 		t.Fatal(err)
 	}
 	for _, repl := range [][2]string{{"fad.egor05", "administrator"}, {"egor@example.org", admin.Email}, {"administrators", "forgejo-admins"}, {hash, "plaintext"}, {"groups", "typo"}} {
-		if _, err := merge([]byte(strings.ReplaceAll(sample, repl[0], repl[1])), admin); err == nil {
+		if _, err := identity.Merge([]byte(strings.ReplaceAll(sample, repl[0], repl[1])), admin); err == nil {
 			t.Error(repl[0])
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/notifications"
@@ -78,7 +79,7 @@ func (a api) writeNode(name string, n gateway.Node, remove bool) error {
 	file := M{"path": path, "operation": "create", "content": base64.StdEncoding.EncodeToString(b)}
 	if curr.SHA != "" {
 		var old gateway.Node
-		if decode(curr.Content, &old) != nil || n.Endpoint != old.Endpoint || n.PublicKey != old.PublicKey {
+		if config.Decode(curr.Content, &old) != nil || n.Endpoint != old.Endpoint || n.PublicKey != old.PublicKey {
 			return errors.New("remove previous gateway before changing identity")
 		}
 		if !remove && old == n {

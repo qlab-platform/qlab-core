@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"golang.org/x/net/publicsuffix"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -113,7 +114,7 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 			return err
 		}
 		var c domainClaim
-		if decode(b, &c) != nil {
+		if config.Decode(b, &c) != nil {
 			return errors.New("expected enabled: true or false")
 		}
 		claims[z] = c.Enabled
@@ -146,7 +147,7 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 			return err
 		}
 		var p publication
-		if decode(b, &p) != nil {
+		if config.Decode(b, &p) != nil {
 			return errors.New("invalid route")
 		}
 		if p.Visibility == "none" {
@@ -197,7 +198,7 @@ func (a api) nodes() (map[string]gateway.Node, error) {
 		}
 		name := strings.TrimSuffix(strings.TrimPrefix(k, "nodes/"), ".yaml")
 		var n gateway.Node
-		if !label.MatchString(name) || decode(b, &n) != nil || !n.Valid() {
+		if !label.MatchString(name) || config.Decode(b, &n) != nil || !n.Valid() {
 			return nil, fmt.Errorf("invalid gateway %s", k)
 		}
 		for _, old := range out {

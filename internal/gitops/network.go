@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
@@ -49,7 +50,7 @@ func ports(list []string) ([]M, error) {
 func appPeer(name string) M { return M{"podSelector": M{"matchLabels": M{"app": "app-" + name}}} }
 func network(domain, tenant, name string, b []byte) ([]M, error) {
 	var cfg networkFile
-	if decode(b, &cfg) != nil || cfg.Application != name {
+	if config.Decode(b, &cfg) != nil || cfg.Application != name {
 		return nil, errors.New("application must match network filename, check YAML fields")
 	}
 	ns := "tenant-" + tenant

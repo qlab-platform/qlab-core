@@ -57,7 +57,7 @@ func installPlatform(extra string, resources applier) error {
 	if err = retireOwners(); err != nil {
 		return err
 	}
-	names, err := tenants(a, extra)
+	names, err := configureTenants(a, extra)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func installServices(resources applier, a api, tenants []string) error {
 		if !label.MatchString(t) {
 			return errors.New("invalid tenant")
 		}
-		if _, err := identity(t); os.IsNotExist(err) {
+		if _, err := ageIdentity(t); os.IsNotExist(err) {
 			_, files, e := a.snapshot(t)
 			if e != nil {
 				return e

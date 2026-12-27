@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/tenants"
 )
 
 func TestBudgetMultipass(t *testing.T) {
@@ -44,12 +45,12 @@ func TestBudgetMultipass(t *testing.T) {
 	}
 	run(nil, "create", "ns", ns)
 	defer run(nil, "delete", "ns", ns, "--timeout=3m")
-	q, err := computeQuota(tenant, []byte("cpu: 1250m\nmemory: 1056Mi"))
+	q, err := tenants.ComputeQuota(tenant, []byte("cpu: 1250m\nmemory: 1056Mi"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	run(defaultLimits(ns), "create", "-f", "-")
-	zero, err := computeQuota(tenant, nil)
+	run(tenants.DefaultLimits(ns), "create", "-f", "-")
+	zero, err := tenants.ComputeQuota(tenant, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

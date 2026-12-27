@@ -5,36 +5,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/qlab-platform/qlab-core/internal/identity"
 )
 
 var tenantRepos = []string{"access", "deployments", "publications", "network"}
-
-type grants struct {
-	Users map[string]struct{ Roles []string }
-}
-
-func parseGrants(data []byte) (grants, error) {
-	var g grants
-	if len(data) > 65536 || decode(data, &g) != nil || g.Users == nil {
-		return g, errors.New("expected users mapping in access/users.yaml")
-	}
-	for name, u := range g.Users {
-		if !login.MatchString(name) || strings.Contains(name, "..") || name == bot || len(u.Roles) == 0 {
-			return g, errors.New("invalid login or missing roles")
-		}
-		for i, r := range u.Roles {
-			switch r {
-			case "deployments", "network", "publications", "envs", "databases", "grafana-read", "grafana-admin", "domains":
-			default:
-				return g, fmt.Errorf("unknown tenant role %q", r)
-			}
-			if slices.Contains(u.Roles[:i], r) {
-				return g, errors.New("duplicate role")
-			}
-		}
-	}
-	return g, nil
-}
 
 func (a api) mainUsers(slug string) ([]byte, error) {
 	var file struct {
@@ -55,17 +30,12 @@ func (a api) globalUsers() (Directory, error) {
 	if err != nil {
 		return Directory{}, err
 	}
-	return merge(raw, User{Groups: []string{"forgejo-admins"}})
-}
-
-func (d Directory) active(name, group string) bool {
-	u, ok := d.Users[name]
-	return ok && !u.Disabled && (name == "administrator" || slices.Contains(u.Groups, group))
+	return identity.Merge(raw, User{Groups: []string{"forgejo-admins"}})
 }
 
 // Read main at approval time. A stale Forgejo team cannot restore revoked access.
 func (a api) authorize(tenant, kind, user string) error {
-	if !login.MatchString(user) || strings.Contains(user, "..") || user == bot {
+	if !identity.Login.MatchString(user) || strings.Contains(user, "..") || user == bot {
 		return errors.New("invalid approver")
 	}
 	var account struct {
@@ -83,15 +53,15 @@ func (a api) authorize(tenant, kind, user string) error {
 		return err
 	}
 	if kind == "access" {
-		if d.active(user, tenant+"-admins") {
+		if d.Active(user, tenant+"-admins") {
 			return nil
 		}
-	} else if d.active(user, tenant) && (kind == "domains" || kind == "envs" || slices.Contains(tenantRepos, kind)) {
+	} else if d.Active(user, tenant) && (kind == "domains" || kind == "envs" || slices.Contains(tenantRepos, kind)) {
 		raw, err := a.mainUsers(tenant + "/access")
 		if err != nil {
 			return err
 		}
-		g, err := parseGrants(raw)
+		g, err := identity.ParseGrants(raw)
 		if err != nil {
 			return err
 		}
@@ -122,7 +92,7 @@ func (a api) validateAccess(tenant, path string, before, after tree) error {
 	if err != nil {
 		return err
 	}
-	g, err := parseGrants(raw)
+	g, err := identity.ParseGrants(raw)
 	if err != nil {
 		return err
 	}
@@ -132,7 +102,7 @@ func (a api) validateAccess(tenant, path string, before, after tree) error {
 	}
 
 	for name := range g.Users {
-		if !d.active(name, tenant) {
+		if !d.Active(name, tenant) {
 			return fmt.Errorf("%s is not an active tenant member", name)
 		}
 	}

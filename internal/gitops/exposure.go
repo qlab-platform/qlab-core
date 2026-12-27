@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/qlab-platform/qlab-core/internal/config"
 )
 
 // Treat every granted ingress as usable. A sender can enable its egress at
@@ -67,13 +69,13 @@ func (a api) exposure(tenant, kind string, after tree) error {
 			}
 			if k == "network" {
 				var cfg networkFile
-				if decode(b, &cfg) != nil {
+				if config.Decode(b, &cfg) != nil {
 					return errors.New("invalid policy")
 				}
 				rules = append(rules, cfg)
 			} else if strings.HasPrefix(key, "routes/") {
 				var p publication
-				if decode(b, &p) != nil {
+				if config.Decode(b, &p) != nil {
 					return errors.New("invalid publication")
 				}
 				if p.Visibility == "public" {

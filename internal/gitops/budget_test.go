@@ -3,6 +3,8 @@ package gitops
 import (
 	"os"
 	"testing"
+
+	"github.com/qlab-platform/qlab-core/internal/tenants"
 )
 
 func TestTenantBudgets(t *testing.T) {
@@ -18,7 +20,7 @@ func TestTenantBudgets(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	for tenant, want := range map[string]capacity{"acme": {"750m", "512Mi"}, "other": {"0", "0"}} {
+	for tenant, want := range map[string]tenants.Capacity{"acme": {CPU: "750m", Memory: "512Mi"}, "other": {CPU: "0", Memory: "0"}} {
 		q, err := readBudget(root, tenant)
 		if err != nil {
 			t.Fatal(err)
@@ -31,7 +33,7 @@ func TestTenantBudgets(t *testing.T) {
 		}
 	}
 	for _, raw := range []string{"", "cpu: 500m", "cpu: 2000Mi\nmemory: 1Gi", "cpu: 2\nmemory: 2048Mb", "cpu: 0\nmemory: 1Gi", "cpu: 0.0001\nmemory: 512Mi", "cpu: 1\nmemory: 0Mi", "cpu: 1\nmemory: 1Gi\nnamespace: other"} {
-		if _, err := computeQuota("acme", []byte(raw)); err == nil {
+		if _, err := tenants.ComputeQuota("acme", []byte(raw)); err == nil {
 			t.Error(raw)
 		}
 	}

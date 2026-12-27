@@ -1,4 +1,4 @@
-package gitops
+package tenants
 
 import (
 	"reflect"
@@ -6,7 +6,7 @@ import (
 )
 
 func TestTenantRoles(t *testing.T) {
-	m, err := tenantRoles([]string{"demo", "acme"})
+	m, err := Roles([]string{"demo", "acme"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -15,7 +15,7 @@ func TestTenantRoles(t *testing.T) {
 			t.Fatalf("%s: %v", group, m[group])
 		}
 	}
-	if _, err = tenantRoles([]string{"demo", "demo-admins"}); err == nil {
+	if _, err = Roles([]string{"demo", "demo-admins"}); err == nil {
 		t.Fatal("ambiguous admin role")
 	}
 }

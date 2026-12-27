@@ -12,6 +12,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/observability"
 	"github.com/qlab-platform/qlab-core/internal/state"
+	"github.com/qlab-platform/qlab-core/internal/tenants"
 )
 
 func configureTenant(a api, name string) error {
@@ -48,7 +49,7 @@ func configureTenant(a api, name string) error {
 		return err
 	}
 	// Give operator-generated init containers defaults before quota admission.
-	if err := kubecli.Apply(defaultLimits(ns)); err != nil {
+	if err := kubecli.Apply(tenants.DefaultLimits(ns)); err != nil {
 		return err
 	}
 	for _, kind := range []string{"resources", "deployments", "publications", "network"} {
@@ -116,22 +117,7 @@ func (a api) projectReaders(name string) error {
 	return fmt.Errorf("missing project-readers in %s", name)
 }
 
-func tenantRoles(names []string) (M, error) {
-	mapping := M{"administrators": M{"qlab": []string{"administrators"}}}
-	root := M{}
-	for _, name := range names {
-		if strings.HasSuffix(name, "-admins") {
-			return nil, fmt.Errorf("tenant %s overlaps reserved admin groups", name)
-		}
-		mapping[name] = M{name: []string{"members", "project-readers"}}
-		mapping[name+"-admins"] = M{name: []string{"Owners"}}
-		root[name] = []string{"members", "project-readers"}
-	}
-	mapping["forgejo-admins"] = root
-	return mapping, nil
-}
-
-func tenants(a api, extra string) ([]string, error) {
+func configureTenants(a api, extra string) ([]string, error) {
 	path := dir + "/tenants"
 	raw, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -162,7 +148,7 @@ func tenants(a api, extra string) ([]string, error) {
 	if err = state.Save(path, []byte(strings.Join(names, " ")+"\n")); err != nil {
 		return nil, err
 	}
-	mapping, err := tenantRoles(names)
+	mapping, err := tenants.Roles(names)
 	if err != nil {
 		return nil, err
 	}

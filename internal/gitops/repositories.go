@@ -8,6 +8,8 @@ import (
 	"strconv"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/config"
+	"github.com/qlab-platform/qlab-core/internal/identity"
 	"gopkg.in/yaml.v3"
 )
 
@@ -171,7 +173,7 @@ func directory() (Directory, error) {
 	if err != nil {
 		return d, err
 	}
-	if err = decode(data, &d); err != nil {
+	if err = config.Decode(data, &d); err != nil {
 		return d, err
 	}
 	if d.Users["administrator"].Password == "" {
@@ -191,7 +193,7 @@ func (a api) createRepos() error {
 	if err != nil {
 		return err
 	}
-	if _, err = merge(b, admin); err != nil {
+	if _, err = identity.Merge(b, admin); err != nil {
 		return err
 	}
 	if _, err = a.org("qlab", "administrators", []string{"users", "resources", "gateways"}); err != nil {

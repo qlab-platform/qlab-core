@@ -3,6 +3,8 @@ package gitops
 import (
 	"strings"
 	"testing"
+
+	"github.com/qlab-platform/qlab-core/internal/config"
 )
 
 const examplePolicy = `application: accounting
@@ -61,7 +63,7 @@ func TestNetwork(t *testing.T) {
 }
 func TestExposure(t *testing.T) {
 	var a, b networkFile
-	if decode([]byte(examplePolicy), &a) != nil || decode([]byte(examplePolicy), &b) != nil {
+	if config.Decode([]byte(examplePolicy), &a) != nil || config.Decode([]byte(examplePolicy), &b) != nil {
 		t.Fatal()
 	}
 	b.Application = "backend"

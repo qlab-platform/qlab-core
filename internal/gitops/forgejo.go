@@ -9,10 +9,11 @@ import (
 
 	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/identity"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
-const bot = "qlab-automation"
+const bot = identity.Bot
 const dir = "/etc/qlab/gitops"
 const repo = "qlab/users"
 const base = "/repos/" + repo

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
@@ -22,7 +23,7 @@ type publication struct {
 
 func route(domain, tenant, name string, b []byte) ([]M, error) {
 	cfg := publication{Visibility: "private"}
-	if decode(b, &cfg) != nil {
+	if config.Decode(b, &cfg) != nil {
 		return nil, errors.New("invalid publication YAML")
 	}
 	if cfg.Visibility == "none" {

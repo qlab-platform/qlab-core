@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"github.com/qlab-platform/qlab-core/internal/config"
 	"gopkg.in/yaml.v3"
 )
 
@@ -32,7 +33,7 @@ func parseVariables(data []byte) (variables, error) {
 	if data == nil {
 		return v, nil
 	}
-	if len(data) > 65536 || decode(data, &v) != nil || v == nil {
+	if len(data) > 65536 || config.Decode(data, &v) != nil || v == nil {
 		return nil, errors.New("expected flat YAML up to 64 KiB")
 	}
 	return v, v.check()
@@ -92,7 +93,7 @@ func keyPath(tenant string) string {
 	}
 	return dir + "/age-" + tenant
 }
-func identity(tenant string) (*age.X25519Identity, error) {
+func ageIdentity(tenant string) (*age.X25519Identity, error) {
 	if !label.MatchString(tenant) {
 		return nil, errors.New("invalid tenant")
 	}
@@ -115,7 +116,7 @@ func runSops(tenant string, input []byte, args ...string) ([]byte, error) {
 	return out, nil
 }
 func seal(tenant, app string, v variables) ([]byte, error) {
-	id, err := identity(tenant)
+	id, err := ageIdentity(tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +137,7 @@ func unseal(tenant, app string, raw []byte) (variables, error) {
 	if raw == nil {
 		return variables{}, nil
 	}
-	id, err := identity(tenant)
+	id, err := ageIdentity(tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +150,7 @@ func unseal(tenant, app string, raw []byte) (variables, error) {
 		}
 	}
 	invalid := errors.New("invalid SOPS envelope, recipient or scope")
-	if len(raw) > 65536 || decode(raw, &doc) != nil || len(doc.Sops.Age) != 1 || doc.Sops.Age[0].Recipient != id.Recipient().String() || doc.Sops.Suffix != "_unencrypted" {
+	if len(raw) > 65536 || config.Decode(raw, &doc) != nil || len(doc.Sops.Age) != 1 || doc.Sops.Age[0].Recipient != id.Recipient().String() || doc.Sops.Suffix != "_unencrypted" {
 		return nil, invalid
 	}
 	for _, x := range doc.Values {
@@ -167,7 +168,7 @@ func unseal(tenant, app string, raw []byte) (variables, error) {
 		return nil, err
 	}
 	var v variables
-	if decode(plain, &v) != nil || v[scopeKey] != tenant+"/"+app {
+	if config.Decode(plain, &v) != nil || v[scopeKey] != tenant+"/"+app {
 		return nil, invalid
 	}
 	delete(v, scopeKey)

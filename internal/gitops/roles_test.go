@@ -8,15 +8,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/qlab-platform/qlab-core/internal/identity"
 )
 
 func TestLocalGrants(t *testing.T) {
 	for _, roles := range []string{"access", "administrators", "acme-admins", "unknown", "network, network", ""} {
-		if _, err := parseGrants([]byte("users: {alex: {roles: [" + roles + "]}}")); err == nil {
+		if _, err := identity.ParseGrants([]byte("users: {alex: {roles: [" + roles + "]}}")); err == nil {
 			t.Errorf("accepted %q", roles)
 		}
 	}
-	if _, err := parseGrants([]byte("users: {alex: {roles: [deployments, publications, network, envs, databases]}}")); err != nil {
+	if _, err := identity.ParseGrants([]byte("users: {alex: {roles: [deployments, publications, network, envs, databases]}}")); err != nil {
 		t.Fatal(err)
 	}
 }

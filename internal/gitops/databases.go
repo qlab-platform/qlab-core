@@ -7,12 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/tenants"
 )
 
 type database struct {
 	Size      int               `yaml:"storageGi"`
-	Resources workloadResources `yaml:",inline"`
+	Resources tenants.Resources `yaml:",inline"`
 }
 
 func (cfg database) cluster(tenant, name string) (M, error) {
@@ -22,7 +24,7 @@ func (cfg database) cluster(tenant, name string) (M, error) {
 	if cfg.Size < 1 || cfg.Size > 10 {
 		return nil, errors.New("storageGi must be 1..10")
 	}
-	res, err := cfg.Resources.manifest(true)
+	res, err := cfg.Resources.Manifest(true)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +37,7 @@ func (cfg database) cluster(tenant, name string) (M, error) {
 
 func databaseList(tenant string, raw []byte) ([]M, error) {
 	var cfg struct{ Databases []map[string]database }
-	if decode(raw, &cfg) != nil || cfg.Databases == nil {
+	if config.Decode(raw, &cfg) != nil || cfg.Databases == nil {
 		return nil, errors.New("expected databases list with storageGi, requests and limits under each name")
 	}
 	if len(cfg.Databases) > 3 {

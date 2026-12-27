@@ -3,6 +3,10 @@ package gitops
 import (
 	"crypto/rand"
 	"crypto/tls"
+
+	"github.com/qlab-platform/qlab-core/internal/config"
+	"github.com/qlab-platform/qlab-core/internal/identity"
+
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -53,7 +57,7 @@ func (s envServer) login(w http.ResponseWriter, r *http.Request) string {
 	}
 	defer res.Body.Close()
 	user := res.Header.Get("Remote-User")
-	if res.StatusCode == 200 && login.MatchString(user) {
+	if res.StatusCode == 200 && identity.Login.MatchString(user) {
 		return user
 	}
 	if r.Method == "GET" && res.StatusCode >= 300 && res.StatusCode < 400 {
@@ -277,7 +281,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 				return nil, e
 			}
 			var cfg deploymentFile
-			if decode(b, &cfg) != nil {
+			if config.Decode(b, &cfg) != nil {
 				return nil, errInvalid
 			}
 			out["port"] = cfg.Port

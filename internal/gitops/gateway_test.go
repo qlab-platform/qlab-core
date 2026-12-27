@@ -3,6 +3,8 @@ package gitops
 import (
 	"slices"
 	"testing"
+
+	"github.com/qlab-platform/qlab-core/internal/identity"
 )
 
 func TestGatewayDomains(t *testing.T) {
@@ -32,7 +34,7 @@ func TestGatewayDomains(t *testing.T) {
 	}
 }
 func TestGatewayAccess(t *testing.T) {
-	if _, err := parseGrants([]byte("users:\n  alice:\n    roles: [domains]")); err != nil {
+	if _, err := identity.ParseGrants([]byte("users:\n  alice:\n    roles: [domains]")); err != nil {
 		t.Fatal(err)
 	}
 	before := tree{"domains/site.com.yaml": {SHA: "abc"}}

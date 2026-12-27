@@ -9,7 +9,9 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/tenants"
 	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
@@ -23,10 +25,10 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 	switch kind {
 	case "deployments":
 		var cfg deploymentFile
-		if decode(b, &cfg) != nil || cfg.Replicas == nil || *cfg.Replicas < 0 || *cfg.Replicas > 3 || cfg.Port < 1 || cfg.Port > 65535 || !imageRef.MatchString(cfg.Image) {
+		if config.Decode(b, &cfg) != nil || cfg.Replicas == nil || *cfg.Replicas < 0 || *cfg.Replicas > 3 || cfg.Port < 1 || cfg.Port > 65535 || !imageRef.MatchString(cfg.Image) {
 			return nil, errors.New("expected registry/image:tag, port and replicas (0..3)")
 		}
-		res, err := cfg.Resources.manifest(false)
+		res, err := cfg.Resources.Manifest(false)
 		if err != nil {
 			return nil, err
 		}
@@ -57,9 +59,9 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 	case "resources":
 		var cfg struct {
 			Size      int `yaml:"storageGi"`
-			Resources workloadResources
+			Resources tenants.Resources
 		}
-		if decode(b, &cfg) != nil || cfg.Size < 1 || cfg.Size > 10 {
+		if config.Decode(b, &cfg) != nil || cfg.Size < 1 || cfg.Size > 10 {
 			return nil, errors.New("storageGi must be 1..10")
 		}
 		db, err := (database{Size: cfg.Size, Resources: cfg.Resources}).cluster(tenant, name)

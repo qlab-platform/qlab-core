@@ -1,17 +1,19 @@
 package gitops
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"gopkg.in/yaml.v3"
 	"os"
 	"os/exec"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/config"
+	"github.com/qlab-platform/qlab-core/internal/gitops/approvals"
+	"github.com/qlab-platform/qlab-core/internal/tenants"
+	"gopkg.in/yaml.v3"
 )
 
 type deploymentFile struct {
@@ -20,21 +22,9 @@ type deploymentFile struct {
 	Port                            int
 	Replicas                        *int
 	LegacyOwners                    yaml.Node `yaml:"owners"` // Read existing deployments during migration only.
-	Resources                       workloadResources
+	Resources                       tenants.Resources
 }
 
-type revision struct {
-	SHA, Ref string
-	Repo     struct{ ID int64 }
-}
-type pull struct {
-	State, Title string
-	Merged       bool
-	Number       int
-	Head, Base   revision
-	Draft        bool
-	MergeBase    string `json:"merge_base"`
-}
 type entry struct {
 	Path, Mode, Type, SHA string
 	Size                  int
@@ -90,7 +80,7 @@ func (a api) deployment(tenant, name string) (deploymentFile, error) {
 		return d, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(v.Content)
-	if err != nil || decode(raw, &d) != nil {
+	if err != nil || config.Decode(raw, &d) != nil {
 		return d, errors.New("invalid deployment")
 	}
 	return d, nil
@@ -112,7 +102,7 @@ func (a api) allowed(tenant, kind, name string, old, next []byte) error {
 		if next == nil {
 			return errors.New("stop with replicas: 0")
 		}
-		if decode(next, &d) != nil || d.LegacyOwners.Kind != 0 {
+		if config.Decode(next, &d) != nil || d.LegacyOwners.Kind != 0 {
 			return errors.New("remove owners and assign roles in access/users.yaml")
 		}
 	case "publications":
@@ -121,7 +111,7 @@ func (a api) allowed(tenant, kind, name string, old, next []byte) error {
 				continue
 			}
 			var p publication
-			if decode(b, &p) != nil {
+			if config.Decode(b, &p) != nil {
 				return denied
 			}
 			if p.Application == "" && p.Visibility == "none" {
@@ -142,7 +132,7 @@ func (a api) allowed(tenant, kind, name string, old, next []byte) error {
 		}
 		if next != nil {
 			var cfg networkFile
-			if decode(next, &cfg) != nil {
+			if config.Decode(next, &cfg) != nil {
 				return denied
 			}
 			var peers []string
@@ -424,28 +414,17 @@ func (a api) deploymentRoles(tenant string, before, after tree) ([]string, error
 	return roles, nil
 }
 
-// Only comments from the automation account can attest to an Authelia login.
-// Bind them to this repository, PR and both revisions.
-func approvalPrefix(tenant string, pr pull) string {
-	return fmt.Sprintf("QLab Apps · Approve & Merge · %s/deployments#%d · %s → %s · ", tenant, pr.Number, pr.Head.SHA, pr.Base.SHA)
-}
+type pull = approvals.Pull
 
-// Bind the identity even if a repository moderator edits the bot comment.
-func (a api) approvalBody(tenant string, pr pull, user string) string {
-	body := approvalPrefix(tenant, pr) + user
-	key := a.approvalKey
-	if key == "" {
-		key = a.key
+func (a api) signingKey() string {
+	if a.approvalKey != "" {
+		return a.approvalKey
 	}
-	mac := hmac.New(sha256.New, []byte(key))
-	mac.Write([]byte(body))
-	return body + fmt.Sprintf("\n\n<!-- qlab-approval %x -->", mac.Sum(nil))
+	return a.key
+}
+func (a api) approvalBody(tenant string, pr pull, user string) string {
+	return approvals.Body(a.signingKey(), tenant, pr, user)
 }
 func (a api) webApprover(tenant string, pr pull, body string) string {
-	first, _, _ := strings.Cut(body, "\n")
-	user, ok := strings.CutPrefix(first, approvalPrefix(tenant, pr))
-	if !ok || user == bot || !login.MatchString(user) || !hmac.Equal([]byte(body), []byte(a.approvalBody(tenant, pr, user))) {
-		return ""
-	}
-	return user
+	return approvals.Approver(a.signingKey(), tenant, pr, body)
 }
