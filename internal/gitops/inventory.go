@@ -10,7 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/state"
+
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -170,7 +174,7 @@ func (in *inventory) finish() error {
 	}
 	for key := range in.current {
 		if strings.HasPrefix(key, "Deployment/") {
-			if _, err := kube(nil, "-n", selfNS, "rollout", "status", key, "--timeout=3m"); err != nil {
+			if _, err := kubecli.Run(nil, "-n", selfNS, "rollout", "status", key, "--timeout=3m"); err != nil {
 				return fmt.Errorf("%s not ready: %w", key, err)
 			}
 		}
@@ -186,5 +190,5 @@ func (in *inventory) finish() error {
 	if err != nil {
 		return err
 	}
-	return save(inventoryFile, b)
+	return state.Save(inventoryFile, b)
 }

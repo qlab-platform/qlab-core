@@ -4,6 +4,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/state"
+
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -13,6 +17,7 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
 	kyaml "sigs.k8s.io/yaml"
 )
 
@@ -37,7 +42,7 @@ func apply(obj any) error {
 	if err != nil {
 		return err
 	}
-	_, err = kube(data, "apply", "--server-side", "--field-manager=qlab-gitops", "-f", "-")
+	_, err = kubecli.Run(data, "apply", "--server-side", "--field-manager=qlab-gitops", "-f", "-")
 	return err
 }
 func metadata(name string) M { return M{"name": name, "namespace": "argocd"} }
@@ -69,7 +74,7 @@ spec:
 `}}); err != nil {
 		return err
 	}
-	ip, err := kube(nil, "-n", "kube-system", "get", "svc", "traefik", "-o", "jsonpath={.spec.clusterIP}")
+	ip, err := kubecli.Run(nil, "-n", "kube-system", "get", "svc", "traefik", "-o", "jsonpath={.spec.clusterIP}")
 	if err != nil {
 		return err
 	}
@@ -91,7 +96,7 @@ spec:
 		return err
 	}
 	target := "/opt/qlab/gitops"
-	if err = save(target, bin); err != nil {
+	if err = state.Save(target, bin); err != nil {
 		return err
 	}
 	if err = os.Chmod(target, 0755); err != nil {
@@ -158,11 +163,11 @@ spec:
 		result.Write(doc)
 		result.WriteByte('\n')
 	}
-	if _, err = kube(result.Bytes(), "-n", "argocd", "apply", "--server-side", "--field-manager=qlab-gitops", "-f", "-"); err != nil {
+	if _, err = kubecli.Run(result.Bytes(), "-n", "argocd", "apply", "--server-side", "--field-manager=qlab-gitops", "-f", "-"); err != nil {
 		return err
 	}
 	for _, r := range []string{"deployment/argocd-repo-server", "statefulset/argocd-application-controller"} {
-		if _, err = kube(nil, "-n", "argocd", "rollout", "status", r, "--timeout=6m"); err != nil {
+		if _, err = kubecli.Run(nil, "-n", "argocd", "rollout", "status", r, "--timeout=6m"); err != nil {
 			return err
 		}
 	}
@@ -185,13 +190,13 @@ func app(a api, slug, ns, name string, kinds []M) error {
 	prune := strings.HasSuffix(slug, "/publications") || strings.HasSuffix(slug, "/network")
 	err = apply(M{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": metadata(name), "spec": M{"project": name, "destination": dest, "source": M{"repoURL": url, "targetRevision": "main", "path": ".", "plugin": M{"name": "qlab"}}, "syncPolicy": M{"automated": M{"selfHeal": true, "prune": prune, "allowEmpty": prune}, "syncOptions": []string{"ServerSideApply=true"}, "retry": M{"limit": 3}}}})
 	if err == nil && (prune || strings.HasSuffix(slug, "/deployments") || slug == "qlab/resources") {
-		_, err = kube(nil, "-n", "argocd", "annotate", "applications.argoproj.io", name, "argocd.argoproj.io/refresh=hard", "--overwrite")
+		_, err = kubecli.Run(nil, "-n", "argocd", "annotate", "applications.argoproj.io", name, "argocd.argoproj.io/refresh=hard", "--overwrite")
 	}
 	return err
 }
 func waitSync(name string) error {
 	for end := time.Now().Add(4 * time.Minute); time.Now().Before(end); time.Sleep(4 * time.Second) {
-		b, err := kube(nil, "-n", "argocd", "get", "applications.argoproj.io", name, "-o", "jsonpath={.status.sync.status}")
+		b, err := kubecli.Run(nil, "-n", "argocd", "get", "applications.argoproj.io", name, "-o", "jsonpath={.status.sync.status}")
 		if err != nil {
 			return err
 		}

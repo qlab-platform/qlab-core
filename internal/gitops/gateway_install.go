@@ -3,20 +3,23 @@ package gitops
 import (
 	"crypto/ecdh"
 	"crypto/rand"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/state"
+
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
-	"path/filepath"
-	"strconv"
-
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,7 +52,7 @@ func gatewayKey(name string) (*ecdh.PrivateKey, error) {
 		raw[0] &= 248
 		raw[31] &= 127
 		raw[31] |= 64
-		err = save(path, raw)
+		err = state.Save(path, raw)
 	}
 	if err != nil {
 		return nil, err
@@ -291,7 +294,7 @@ func Gateway(args []string) error {
 	if args[0] == "dns" {
 		return nil
 	}
-	image, err := kube(nil, "-n", selfNS, "get", "deployment", accessWorker, "-o", "jsonpath={.spec.template.spec.containers[0].image}")
+	image, err := kubecli.Run(nil, "-n", selfNS, "get", "deployment", accessWorker, "-o", "jsonpath={.spec.template.spec.containers[0].image}")
 	if err != nil {
 		return err
 	}
@@ -354,11 +357,11 @@ func installEdge(image string, names []string) error {
 			if e != nil {
 				return e
 			}
-			if e = save(dir+"/edge-peer-"+ids[0]+".key", old); e != nil {
+			if e = state.Save(dir+"/edge-peer-"+ids[0]+".key", old); e != nil {
 				return e
 			}
 		}
-		if err = save(binding, raw); err != nil {
+		if err = state.Save(binding, raw); err != nil {
 			return err
 		}
 	} else if err != nil && !os.IsNotExist(err) {
@@ -408,7 +411,7 @@ func installEdge(image string, names []string) error {
 		}
 		apps = append(apps, app)
 	}
-	return save(dir+"/edge-apps", []byte(strings.Join(apps, " ")))
+	return state.Save(dir+"/edge-apps", []byte(strings.Join(apps, " ")))
 }
 func deployedEdges() []string {
 	b, _ := os.ReadFile(dir + "/edge-apps")
@@ -428,18 +431,18 @@ func deployPeer(image, domain, app, id string, n edgeNode, data map[string][]byt
 	if err := monApply(policy, monPVC(app), monService(app, 9103), M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta(app), "data": data}, monDeploy(app, 65532, []M{c}, volumes, nil, data)); err != nil {
 		return err
 	}
-	_, err := kube(nil, "-n", selfNS, "rollout", "status", "deployment/"+app, "--timeout=2m")
+	_, err := kubecli.Run(nil, "-n", selfNS, "rollout", "status", "deployment/"+app, "--timeout=2m")
 	return err
 }
 
 func gatewayMetrics() ([]byte, error) {
 	var out []byte
 	for _, app := range deployedEdges() {
-		ip, err := kube(nil, "-n", selfNS, "get", "svc", app, "-o", "jsonpath={.spec.clusterIP}")
+		ip, err := kubecli.Run(nil, "-n", selfNS, "get", "svc", app, "-o", "jsonpath={.spec.clusterIP}")
 		if err != nil {
 			return nil, err
 		}
-		data, err := kube(nil, "-n", selfNS, "exec", "deploy/prom-qlab", "-c", "prometheus", "--", "wget", "-T", "6", "-qO-", "http://"+string(ip)+":9103/metrics")
+		data, err := kubecli.Run(nil, "-n", selfNS, "exec", "deploy/prom-qlab", "-c", "prometheus", "--", "wget", "-T", "6", "-qO-", "http://"+string(ip)+":9103/metrics")
 		if err != nil {
 			return nil, err
 		}

@@ -1,8 +1,6 @@
 package gitops
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/grafanaapi"
 )
 
 // Grafana's administrative API is called over loopback by the sync sidecar.
@@ -28,37 +28,6 @@ type grafUser struct {
 type grafOrg struct {
 	ID   int
 	Name string
-}
-
-func (g dashboardAPI) request(method, path string, body, result any) error {
-	b, err := json.Marshal(body)
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequest(method, "http://127.0.0.1:3000/api"+path, bytes.NewReader(b))
-	if err != nil {
-		return err
-	}
-	req.SetBasicAuth("qlab-local-root", g.password)
-	req.Header.Set("Content-Type", "application/json")
-	if g.org > 0 {
-		req.Header.Set("X-Grafana-Org-Id", strconv.Itoa(g.org))
-	}
-	res, err := g.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode == 404 {
-		return notFound
-	}
-	if res.StatusCode/100 != 2 {
-		return fmt.Errorf("Grafana %s %s: %s", method, path, res.Status)
-	}
-	if result != nil {
-		return json.NewDecoder(res.Body).Decode(result)
-	}
-	return nil
 }
 
 func GrafanaSync() error {
@@ -381,6 +350,14 @@ func (g dashboardAPI) ensureLogs(t string) error {
 	err = g.request("GET", "/dashboards/uid/qlab-pod-logs", nil, nil)
 	if err == notFound {
 		return g.request("POST", "/dashboards/db", M{"dashboard": podLogsDashboard, "overwrite": false}, nil)
+	}
+	return err
+}
+
+func (g dashboardAPI) request(method, path string, body, result any) error {
+	err := (grafanaapi.Client{HTTP: g.client, Password: g.password, Org: g.org}).Request(method, path, body, result)
+	if err == grafanaapi.NotFound {
+		return notFound
 	}
 	return err
 }

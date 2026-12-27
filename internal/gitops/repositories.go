@@ -4,11 +4,14 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"gopkg.in/yaml.v3"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/state"
+	"gopkg.in/yaml.v3"
 )
 
 func (a api) ensure(path, post string, body M) error {
@@ -163,7 +166,7 @@ func (a api) protect(slug, team string) error {
 
 func directory() (Directory, error) {
 	var d Directory
-	b, err := kube(nil, "-n", "qlab-auth", "get", "secret", "authelia-users", "-o", "jsonpath={.data.users\\.yaml}")
+	b, err := kubecli.Run(nil, "-n", "qlab-auth", "get", "secret", "authelia-users", "-o", "jsonpath={.data.users\\.yaml}")
 	if err != nil {
 		return d, err
 	}
@@ -283,7 +286,7 @@ func installPlatform(extra string) error {
 	}
 
 	fmt.Println("Repositories ready", a.url+"/qlab/users")
-	return save(dir+"/enabled", []byte("qlab/users\n"))
+	return state.Save(dir+"/enabled", []byte("qlab/users\n"))
 }
 func Generate() error {
 	if os.Getenv("ARGOCD_APP_NAME") == "qlab-users" {

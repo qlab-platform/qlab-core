@@ -9,6 +9,9 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
 // A one-shot repository runner for a fixed, trusted diagnostic workflow only.
@@ -49,7 +52,7 @@ func ActionsTest(tenant, file string) error {
 		return errors.New("expected Forgejo Runner 12.13.3 for this node")
 	}
 	const path = "/opt/qlab/forgejo-runner"
-	if err = save(path, binary); err != nil {
+	if err = state.Save(path, binary); err != nil {
 		return err
 	}
 	if err = os.Chmod(path, 0755); err != nil {
@@ -138,7 +141,7 @@ func ActionsTest(tenant, file string) error {
 	if err = apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": M{"name": name, "namespace": ns}, "data": data}); err != nil {
 		return err
 	}
-	defer kube(nil, "-n", ns, "delete", "secret", name, "--ignore-not-found")
+	defer kubecli.Run(nil, "-n", ns, "delete", "secret", name, "--ignore-not-found")
 	container := M{"name": "runner", "image": "quay.io/argoproj/argocd:v3.6.7", "workingDir": "/work", "command": []string{"/opt/runner", "--config", "/etc/runner/config.yaml", "one-job", "--wait", "--url", a.url, "--uuid", runner.UUID, "--token-url", "file:/etc/runner/token", "--label", "qlab-smoke:host"},
 		"env":             []M{{"name": "HOME", "value": "/work"}, {"name": "SSL_CERT_FILE", "value": "/etc/runner/ca.crt"}},
 		"resources":       M{"requests": M{"cpu": "20m", "memory": "32Mi"}, "limits": M{"cpu": "300m", "memory": "256Mi", "ephemeral-storage": "256Mi"}},
@@ -151,8 +154,8 @@ func ActionsTest(tenant, file string) error {
 	if err = apply(pod); err != nil {
 		return err
 	}
-	defer kube(nil, "-n", ns, "delete", "pod", name, "--ignore-not-found", "--timeout=45s")
-	if _, err = kube(nil, "-n", ns, "wait", "--for=condition=Ready", "pod/"+name, "--timeout=60s"); err != nil {
+	defer kubecli.Run(nil, "-n", ns, "delete", "pod", name, "--ignore-not-found", "--timeout=45s")
+	if _, err = kubecli.Run(nil, "-n", ns, "wait", "--for=condition=Ready", "pod/"+name, "--timeout=60s"); err != nil {
 		return err
 	}
 	var run struct{ ID int64 }

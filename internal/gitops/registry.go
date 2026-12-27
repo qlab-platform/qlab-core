@@ -7,12 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/qlab-platform/qlab-core/internal/state"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
@@ -69,7 +69,7 @@ func registryFile(path, contents string) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	return save(path, []byte(contents))
+	return state.Save(path, []byte(contents))
 }
 
 // The node reaches Traefik over its service address. Trust this CA only for
@@ -177,7 +177,7 @@ func (a api) registry(tenant string) error {
 		if err != nil {
 			return err
 		}
-		if err = save(path, token); err != nil {
+		if err = state.Save(path, token); err != nil {
 			return err
 		}
 	} else if err != nil {

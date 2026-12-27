@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 )
 
 const (
@@ -155,7 +157,7 @@ func installWorkers(image string, tenants []string, editor map[string][]byte) er
 		if err = apply(workerDeployment(name, image, data)); err != nil {
 			return err
 		}
-		if _, err = kube(nil, "-n", selfNS, "rollout", "status", "deployment/"+name, "--timeout=3m"); err != nil {
+		if _, err = kubecli.Run(nil, "-n", selfNS, "rollout", "status", "deployment/"+name, "--timeout=3m"); err != nil {
 			return err
 		}
 		if legacy {

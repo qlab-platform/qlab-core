@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 )
 
 const notifyName = "qlab-telegram"
@@ -122,7 +124,7 @@ func NotifySecurity() error {
 	}
 }
 func deployNotifier(image string) error {
-	b, err := kube(nil, "-n", selfNS, "get", "svc", "prom-qlab", "-o", "jsonpath={.spec.clusterIP}")
+	b, err := kubecli.Run(nil, "-n", selfNS, "get", "svc", "prom-qlab", "-o", "jsonpath={.spec.clusterIP}")
 	if err != nil {
 		return err
 	}

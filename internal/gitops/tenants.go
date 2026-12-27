@@ -7,6 +7,9 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
 func configureTenant(a api, name string) error {
@@ -39,7 +42,7 @@ func configureTenant(a api, name string) error {
 	if err := apply(object("networking.k8s.io/v1", "NetworkPolicy", ns, "apps", pol)); err != nil {
 		return err
 	}
-	if _, err := kube(nil, "-n", ns, "delete", "networkpolicy", "proxy-default", "--ignore-not-found"); err != nil {
+	if _, err := kubecli.Run(nil, "-n", ns, "delete", "networkpolicy", "proxy-default", "--ignore-not-found"); err != nil {
 		return err
 	}
 	// Give operator-generated init containers defaults before quota admission.
@@ -64,10 +67,10 @@ func configureTenant(a api, name string) error {
 			return err
 		}
 		if kind == "resources" {
-			if _, err := kube(nil, "-n", ns, "wait", "--for=create", "resourcequota/compute", "--timeout=2m"); err != nil {
+			if _, err := kubecli.Run(nil, "-n", ns, "wait", "--for=create", "resourcequota/compute", "--timeout=2m"); err != nil {
 				return err
 			}
-			if _, err := kube(nil, "-n", ns, "wait", `--for=jsonpath={.spec.hard.requests\.storage}`, "resourcequota/compute", "--timeout=2m"); err != nil {
+			if _, err := kubecli.Run(nil, "-n", ns, "wait", `--for=jsonpath={.spec.hard.requests\.storage}`, "resourcequota/compute", "--timeout=2m"); err != nil {
 				return err
 			}
 			// Release the previous storage cap only after Argo has installed its replacement.
@@ -154,7 +157,7 @@ func tenants(a api, extra string) ([]string, error) {
 		}
 	}
 	sort.Strings(names)
-	if err = save(path, []byte(strings.Join(names, " ")+"\n")); err != nil {
+	if err = state.Save(path, []byte(strings.Join(names, " ")+"\n")); err != nil {
 		return nil, err
 	}
 	mapping, err := tenantRoles(names)
@@ -173,7 +176,7 @@ func tenants(a api, extra string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, err = kube(nil, "-n", "qlab-git", "exec", "deploy/forgejo", "-c", "forgejo", "--", "sh", "-ec", `
+	_, err = kubecli.Run(nil, "-n", "qlab-git", "exec", "deploy/forgejo", "-c", "forgejo", "--", "sh", "-ec", `
  id=$(forgejo admin auth list | awk '$2=="authelia" {print $1}')
  test -n "$id"
  forgejo admin auth update-oauth --id "$id" --group-team-map "$1" --group-team-map-removal`, "sh", string(b))

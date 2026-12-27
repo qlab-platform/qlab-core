@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
@@ -141,7 +142,7 @@ func gate(domain, sum string) error {
 	if err := apply(object("v1", "Service", ns, name, M{"selector": labels, "ports": []M{{"port": 8080, "targetPort": 8080}}})); err != nil {
 		return err
 	}
-	_, err := kube(nil, "-n", ns, "rollout", "status", "deploy/"+name, "--timeout=3m")
+	_, err := kubecli.Run(nil, "-n", ns, "rollout", "status", "deploy/"+name, "--timeout=3m")
 	return err
 }
 func middlewares(tenant string) error {

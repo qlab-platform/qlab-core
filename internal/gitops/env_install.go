@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
 func ensureSops() error {
@@ -36,7 +38,7 @@ func ensureSops() error {
 	if err != nil || r.StatusCode != 200 || !check(b) {
 		return errors.New("SOPS download or checksum failed")
 	}
-	if err = save(sopsBin, b); err != nil {
+	if err = state.Save(sopsBin, b); err != nil {
 		return err
 	}
 	return os.Chmod(sopsBin, 0755)
@@ -67,7 +69,7 @@ func installEnvs(a api, tenants []string) error {
 			if e != nil {
 				return e
 			}
-			if e = save(keyPath(t), []byte(key.String()+"\n")); e != nil {
+			if e = state.Save(keyPath(t), []byte(key.String()+"\n")); e != nil {
 				return e
 			}
 		} else if err != nil {
@@ -154,7 +156,7 @@ func deployEditor(a api, tenants []string, ca []byte, pair, edge keyPair) error 
 			return err
 		}
 	}
-	if _, err = kube(nil, "-n", ns, "rollout", "status", "deployment/"+name, "--timeout=3m"); err != nil {
+	if _, err = kubecli.Run(nil, "-n", ns, "rollout", "status", "deployment/"+name, "--timeout=3m"); err != nil {
 		return err
 	}
 	if err = checkEditor(host, string(data["traefik"]), ca); err != nil {
@@ -243,6 +245,6 @@ func retireEditor() error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	_, err := kube(nil, "-n", "qlab-auth", "delete", "ingress/qlab-envs", "service/qlab-envs", "endpointslice/qlab-envs", "serverstransport.traefik.io/qlab-envs", "secret/qlab-envs", "secret/qlab-envs-tls", "--ignore-not-found")
+	_, err := kubecli.Run(nil, "-n", "qlab-auth", "delete", "ingress/qlab-envs", "service/qlab-envs", "endpointslice/qlab-envs", "serverstransport.traefik.io/qlab-envs", "secret/qlab-envs", "secret/qlab-envs-tls", "--ignore-not-found")
 	return err
 }

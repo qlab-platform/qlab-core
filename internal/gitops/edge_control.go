@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
@@ -130,6 +132,6 @@ func deployController(image string, names []string, trust map[string][]byte) err
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta(edgeControl + "-credentials"), "data": data}, policy, dep); err != nil {
 		return err
 	}
-	_, err = kube(nil, "-n", selfNS, "rollout", "status", "deployment/"+edgeControl, "--timeout=2m")
+	_, err = kubecli.Run(nil, "-n", selfNS, "rollout", "status", "deployment/"+edgeControl, "--timeout=2m")
 	return err
 }

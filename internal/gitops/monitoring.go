@@ -3,6 +3,10 @@ package gitops
 import (
 	"crypto/rand"
 	"crypto/sha256"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/state"
+
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -101,7 +105,7 @@ func installProm(image string, tenants []string) error {
 
 	policy["spec"].(M)["ingress"].([]M)[0]["fromEndpoints"] = []M{{"matchLabels": M{"app": grafana}}, {"matchLabels": M{"app": notifyName}}}
 	for i, edgeName := range deployedEdges() {
-		ip, err := kube(nil, "-n", selfNS, "get", "svc", edgeName, "-o", "jsonpath={.spec.clusterIP}")
+		ip, err := kubecli.Run(nil, "-n", selfNS, "get", "svc", edgeName, "-o", "jsonpath={.spec.clusterIP}")
 		if err != nil {
 			return err
 		}
@@ -128,7 +132,7 @@ func persisted(name string) ([]byte, error) {
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		b = []byte(rand.Text() + rand.Text())
-		err = save(path, b)
+		err = state.Save(path, b)
 	}
 	return b, err
 }
@@ -222,7 +226,7 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 		return err
 	}
 	for _, n := range []string{"prom-qlab", "qlab-logs", grafana} {
-		if _, err = kube(nil, "-n", selfNS, "rollout", "status", "deployment/"+n, "--timeout=3m"); err != nil {
+		if _, err = kubecli.Run(nil, "-n", selfNS, "rollout", "status", "deployment/"+n, "--timeout=3m"); err != nil {
 			return err
 		}
 	}
@@ -232,12 +236,12 @@ func installMonitoring(image string, tenants []string, editor map[string][]byte,
 			continue
 		}
 		name := "deployment/prom-" + t
-		found, e := kube(nil, "-n", selfNS, "get", name, "--ignore-not-found", "-o", "name")
+		found, e := kubecli.Run(nil, "-n", selfNS, "get", name, "--ignore-not-found", "-o", "name")
 		if e != nil {
 			return e
 		}
 		if len(found) > 0 {
-			if _, e = kube(nil, "-n", selfNS, "scale", name, "--replicas=0"); e != nil {
+			if _, e = kubecli.Run(nil, "-n", selfNS, "scale", name, "--replicas=0"); e != nil {
 				return e
 			}
 		}

@@ -12,6 +12,8 @@ import (
 	"math/big"
 	"os"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
 type keyPair struct{ Cert, Key []byte }
@@ -93,7 +95,7 @@ func getPair(path, dns string, ca *keyPair) (keyPair, error) {
 	if err != nil {
 		return pair, err
 	}
-	return pair, save(path, data)
+	return pair, state.Save(path, data)
 }
 
 func appTLS(tenant, domain string) error {
