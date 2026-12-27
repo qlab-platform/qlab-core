@@ -10,12 +10,10 @@ import (
 
 	"github.com/qlab-platform/qlab-core/internal/access"
 	"github.com/qlab-platform/qlab-core/internal/base"
+	"github.com/qlab-platform/qlab-core/internal/cli"
 	"github.com/qlab-platform/qlab-core/internal/components"
-	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/gitops"
 	"github.com/qlab-platform/qlab-core/internal/host"
-	"github.com/qlab-platform/qlab-core/internal/notifications"
-	"github.com/qlab-platform/qlab-core/internal/observability"
 )
 
 func main() {
@@ -26,68 +24,21 @@ func main() {
 }
 
 func run() error {
-	if len(os.Args) == 2 {
-		switch os.Args[1] {
-		case "version":
-			fmt.Println(buildVersion())
-			return nil
-		case "notify-security":
-			return notifications.NotifySecurity()
-		case "control-gateway":
-			return gitops.ControlEdge()
-		case "serve-gateway":
-			return gateway.ServeGateway()
-		case "grafana-sync":
-			return gitops.GrafanaSync()
-		case "worker-ready":
-			return gitops.WorkerReady()
-		case "serve-envs":
-			return gitops.ServeEnvs()
-		case "sync-secrets":
-			return gitops.SyncSecrets()
-		}
+	args := os.Args[1:]
+	if worker := workerCommand(args); worker != nil {
+		return worker()
 	}
-	if len(os.Args) == 3 && os.Args[1] == "tenant-metrics" {
-		return observability.ServeMetrics(os.Args[2])
+	cmd, err := cli.Parse(args)
+	if err != nil {
+		return err
 	}
-	if len(os.Args) == 2 && os.Args[1] == "watch-access" {
-		return gitops.Watch()
-	}
-	if len(os.Args) == 3 && os.Args[1] == "publication-auth" {
-		return gitops.Serve(os.Args[2])
-	}
-	if len(os.Args) == 2 && os.Args[1] == "generate-gitops" {
-		return gitops.Generate()
-	}
-	if len(os.Args) == 2 && os.Args[1] == "hash-password" {
-		return access.HashPassword()
-	}
-	if len(os.Args) < 2 {
-		return errors.New(usage)
-	}
-	action := os.Args[1]
-	updating := action == "_update" && len(os.Args) == 2
+	return runHost(cmd)
+}
+func runHost(cmd cli.Command) error {
+	action := cmd.Action
+	updating := action == "_update"
 	install := action == "install" || updating
-	accessMode := action == "access"
-	var domain, path string
-	if (action == "status" && len(os.Args) == 2) || updating || (action == "update" && len(os.Args) == 3) {
-	} else if install || accessMode {
-		if len(os.Args) < 3 || len(os.Args) > 4 {
-			return errors.New(usage)
-		}
-		domain = os.Args[2]
-		if err := access.ValidateDomain(domain); err != nil {
-			return err
-		}
-		if len(os.Args) == 4 {
-			path = os.Args[3]
-		}
-	} else if action == "security" && len(os.Args) == 3 && (os.Args[2] == "status" || os.Args[2] == "apply") {
-	} else if action == "gateway" || action == "install-gateway" {
-	} else if (action == "actions-test" && len(os.Args) == 4) || (action == "prepare-cilium" && len(os.Args) == 2) || (action == "gitops" && len(os.Args) == 2) || (action == "tenant" && len(os.Args) == 3) {
-	} else if !valid(action) || (len(os.Args) != 2 && (len(os.Args) != 4 || os.Args[2] != "--config")) {
-		return errors.New(usage)
-	}
+	domain, path := cmd.Domain, cmd.Users
 	if runtime.GOOS != "linux" || os.Geteuid() != 0 {
 		return errors.New("run as root on Ubuntu 24.04")
 	}
@@ -108,7 +59,7 @@ func run() error {
 		return host.Run("overview")
 	}
 	if action == "update" {
-		return update(os.Args[2])
+		return update(cmd.Args[0])
 	}
 	root, err := os.OpenRoot("/")
 	if err != nil {
@@ -130,13 +81,13 @@ func run() error {
 		}
 	}
 	if action == "gateway" {
-		return gitops.Gateway(os.Args[2:])
+		return gitops.Gateway(cmd.Args)
 	}
 	if action == "install-gateway" {
-		return gitops.Gateway(os.Args[1:])
+		return gitops.Gateway(append([]string{action}, cmd.Args...))
 	}
 	if action == "security" {
-		if os.Args[2] == "status" {
+		if cmd.Args[0] == "status" {
 			return errors.Join(host.Run("status"), gitops.GatewayHealth())
 		}
 		if _, err := os.Stat("/etc/systemd/system/k3s.service"); err != nil {
@@ -155,7 +106,7 @@ func run() error {
 		return err
 	}
 	if action == "actions-test" {
-		return gitops.ActionsTest(os.Args[2], os.Args[3])
+		return gitops.ActionsTest(cmd.Args[0], cmd.Args[1])
 	}
 	if action == "prepare-cilium" {
 		return components.PrepareCilium()
@@ -164,9 +115,9 @@ func run() error {
 		return gitops.Install("")
 	}
 	if action == "tenant" {
-		return gitops.Install(os.Args[2])
+		return gitops.Install(cmd.Args[0])
 	}
-	if accessMode {
+	if action == "access" {
 		if len(changes) != 0 {
 			return errors.New("apply base first")
 		}
@@ -178,8 +129,8 @@ func run() error {
 	var selected components.Config
 	if install {
 		selected = components.Config{K3s: true, PostgreSQL: true}
-	} else if len(os.Args) == 4 {
-		selected, err = components.Load(os.Args[3])
+	} else if len(cmd.Args) == 2 {
+		selected, err = components.Load(cmd.Config)
 		if err != nil {
 			return err
 		}
@@ -238,7 +189,3 @@ func run() error {
 	}
 	return nil
 }
-
-func valid(s string) bool { return s == "plan" || s == "apply" || s == "check" }
-
-const usage = "usage: qlab version | status | update FILE | bootstrap security status|apply or bootstrap install|access DOMAIN [users.yaml] or bootstrap plan|apply|check [--config qlab.yaml] or bootstrap hash-password | gitops | actions-test TENANT RUNNER | prepare-cilium | tenant NAME"
