@@ -1,0 +1,87 @@
+{
+  "uid": "qlab-pod-logs",
+  "title": "Логи подов",
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "pod",
+        "label": "Под",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": []
+      },
+      {
+        "name": "container",
+        "label": "Контейнер",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": []
+      },
+      {
+        "name": "search",
+        "label": "Текст",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Журнал контейнеров",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "qlab-logs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 21
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "qlab-logs"
+          },
+          "queryType": "range",
+          "editorMode": "code",
+          "expr": "{namespace=~\".+\", pod=~\".*${pod:regex}.*\", container=~\".*${container:regex}.*\"} |= ${search:doublequote}",
+          "maxLines": 500
+        }
+      ]
+    }
+  ]
+}

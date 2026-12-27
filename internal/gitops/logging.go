@@ -6,6 +6,9 @@ import (
 	"strings"
 )
 
+//go:embed pod_logs.json
+var podLogsDashboard json.RawMessage
+
 //go:embed loki.yaml
 var lokiConfig string
 

@@ -373,7 +373,14 @@ func (g dashboardAPI) ensureDashboard(t string, private bool) error {
 func (g dashboardAPI) ensureLogs(t string) error {
 	err := g.request("GET", "/datasources/uid/qlab-logs", nil, nil)
 	if err == notFound {
-		return g.request("POST", "/datasources", logSource(t), nil)
+		err = g.request("POST", "/datasources", logSource(t), nil)
+	}
+	if err != nil {
+		return err
+	}
+	err = g.request("GET", "/dashboards/uid/qlab-pod-logs", nil, nil)
+	if err == notFound {
+		return g.request("POST", "/dashboards/db", M{"dashboard": podLogsDashboard, "overwrite": false}, nil)
 	}
 	return err
 }
