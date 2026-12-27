@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 )
 
 type database struct {
@@ -24,7 +26,7 @@ func (cfg database) cluster(tenant, name string) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	return object("postgresql.cnpg.io/v1", "Cluster", "tenant-"+tenant, "db-"+name, M{
+	return manifests.Object("postgresql.cnpg.io/v1", "Cluster", "tenant-"+tenant, "db-"+name, M{
 		"instances": 1, "resources": res,
 		"storage":   M{"storageClass": "local-path", "size": fmt.Sprint(cfg.Size) + "Gi"},
 		"bootstrap": M{"initdb": M{"owner": "app", "database": "app"}},

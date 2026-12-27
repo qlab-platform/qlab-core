@@ -3,11 +3,13 @@ package gitops
 import (
 	"errors"
 	"fmt"
-	"k8s.io/apimachinery/pkg/util/validation"
 	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 type endpoint struct {
@@ -116,12 +118,12 @@ func network(domain, tenant, name string, b []byte) ([]M, error) {
 	if len(in) > 0 {
 		policy["ingress"] = in
 	}
-	items := []M{object("networking.k8s.io/v1", "NetworkPolicy", ns, "network-"+name, policy)}
+	items := []M{manifests.Object("networking.k8s.io/v1", "NetworkPolicy", ns, "network-"+name, policy)}
 	if len(targets) > 0 {
 		if len(targets) > 64 {
 			return nil, errors.New("too many DNS destinations")
 		}
-		items = append(items, object("cilium.io/v2", "CiliumNetworkPolicy", ns, "external-"+name, M{"endpointSelector": appPeer(name)["podSelector"], "egress": targets}))
+		items = append(items, manifests.Object("cilium.io/v2", "CiliumNetworkPolicy", ns, "external-"+name, M{"endpointSelector": appPeer(name)["podSelector"], "egress": targets}))
 	}
 	if len(out) > 0 {
 		policy["egress"] = out
@@ -135,7 +137,7 @@ func dnsPolicy(ns string, pods M) M {
 	resolver := M{"matchLabels": M{"k8s:io.kubernetes.pod.namespace": "kube-system", "k8s:k8s-app": "kube-dns"}}
 	port := M{"ports": []M{{"port": "53", "protocol": "ANY"}}, "rules": M{"dns": []M{{"matchPattern": "*"}}}}
 	restricted := []string{"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4", "168.63.129.16/32"}
-	return object("cilium.io/v2", "CiliumNetworkPolicy", ns, "apps-dns", M{
+	return manifests.Object("cilium.io/v2", "CiliumNetworkPolicy", ns, "apps-dns", M{
 		"endpointSelector": pods,
 		"egress":           []M{{"toEndpoints": []M{resolver}, "toPorts": []M{port}}},
 		"egressDeny":       []M{{"toCIDR": restricted}, {"toEntities": []string{"host", "remote-node"}}},
@@ -159,5 +161,5 @@ func systemIngress(ns string) M {
 		}
 		peers = append(peers, peer)
 	}
-	return object("networking.k8s.io/v1", "NetworkPolicy", ns, "qlab-system-ingress", M{"podSelector": M{}, "policyTypes": []string{"Ingress"}, "ingress": []M{{"from": peers}}})
+	return manifests.Object("networking.k8s.io/v1", "NetworkPolicy", ns, "qlab-system-ingress", M{"podSelector": M{}, "policyTypes": []string{"Ingress"}, "ingress": []M{{"from": peers}}})
 }

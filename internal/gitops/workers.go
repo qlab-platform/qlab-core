@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 )
 
 const (
@@ -74,7 +75,7 @@ func workerDeployment(name, image string, data map[string][]byte) M {
 		"securityContext":              M{"runAsNonRoot": true, "runAsUser": 65532, "runAsGroup": 65532, "fsGroup": 65532, "seccompProfile": M{"type": "RuntimeDefault"}},
 		"volumes": []M{{"name": "credentials", "secret": M{"secretName": name + "-credentials", "defaultMode": 0440}},
 			{"name": "status", "emptyDir": M{"medium": "Memory", "sizeLimit": "1Mi"}}}}
-	return object("apps/v1", "Deployment", selfNS, name, M{"replicas": 1, "strategy": M{"type": "Recreate"}, "revisionHistoryLimit": 1, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels, "annotations": M{"qlab/credentials": fmt.Sprintf("%x", sha256.Sum256(b))}}, "spec": pod}})
+	return manifests.Object("apps/v1", "Deployment", selfNS, name, M{"replicas": 1, "strategy": M{"type": "Recreate"}, "revisionHistoryLimit": 1, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels, "annotations": M{"qlab/credentials": fmt.Sprintf("%x", sha256.Sum256(b))}}, "spec": pod}})
 }
 
 func workerPolicy(name string) M {
@@ -86,7 +87,7 @@ func workerPolicy(name string) M {
 	if name == secretWorker || name == edgeControl {
 		egress = append(egress, M{"toEntities": []string{"kube-apiserver", "host"}, "toPorts": []M{{"ports": []M{{"port": "6443", "protocol": "TCP"}}}}})
 	}
-	return object("cilium.io/v2", "CiliumNetworkPolicy", selfNS, name, M{"endpointSelector": M{"matchLabels": M{"app": name}}, "ingress": []M{}, "egress": egress})
+	return manifests.Object("cilium.io/v2", "CiliumNetworkPolicy", selfNS, name, M{"endpointSelector": M{"matchLabels": M{"app": name}}, "ingress": []M{}, "egress": egress})
 }
 
 func secretRoles(tenant string) []M {

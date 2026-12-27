@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
@@ -46,7 +47,7 @@ func editorHost(url string) string {
 	return "envs.self." + strings.TrimPrefix(url, "https://git.")
 }
 
-const selfNS = "qlab-self"
+const selfNS = manifests.SelfNS
 const editorName = "qlab-envs"
 
 func deployEditor(resources applier, a api, image string, data map[string][]byte, ca []byte, pair, edge keyPair) error {
@@ -56,13 +57,13 @@ func deployEditor(resources applier, a api, image string, data map[string][]byte
 	var err error
 	labels := M{"app": name}
 	meta := func() M { return M{"name": name, "namespace": ns} }
-	svc := object("v1", "Service", ns, name, M{"selector": labels, "ports": []M{{"name": "https", "port": 443, "targetPort": 8444}}})
+	svc := manifests.Object("v1", "Service", ns, name, M{"selector": labels, "ports": []M{{"name": "https", "port": 443, "targetPort": 8444}}})
 	svc["metadata"].(M)["annotations"] = M{
 		"traefik.ingress.kubernetes.io/service.serversscheme":    "https",
 		"traefik.ingress.kubernetes.io/service.serverstransport": ns + "-" + name + "@kubernetescrd",
 	}
 	path := M{"path": "/", "pathType": "Prefix", "backend": M{"service": M{"name": name, "port": M{"number": 443}}}}
-	ingress := object("networking.k8s.io/v1", "Ingress", ns, name, M{
+	ingress := manifests.Object("networking.k8s.io/v1", "Ingress", ns, name, M{
 		"ingressClassName": "traefik", "tls": []M{{"hosts": []string{host}, "secretName": name + "-tls"}},
 		"rules": []M{{"host": host, "http": M{"paths": []M{path}}}},
 	})
@@ -74,7 +75,7 @@ func deployEditor(resources applier, a api, image string, data map[string][]byte
 		editorDeployment(image, labels, data),
 		{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls", "metadata": M{"name": name + "-tls", "namespace": ns}, "data": map[string][]byte{"tls.crt": edge.Cert, "tls.key": edge.Key}},
 		{"apiVersion": "v1", "kind": "Secret", "metadata": meta(), "data": map[string][]byte{"ca.crt": ca}},
-		object("traefik.io/v1alpha1", "ServersTransport", ns, name, M{"serverName": host, "rootCAs": []M{{"secret": name}}}),
+		manifests.Object("traefik.io/v1alpha1", "ServersTransport", ns, name, M{"serverName": host, "rootCAs": []M{{"secret": name}}}),
 		svc,
 		ingress,
 	} {
@@ -107,25 +108,13 @@ func editorDeployment(image string, labels M, credentials map[string][]byte) M {
 	pod := M{"containers": []M{container}, "enableServiceLinks": false, "automountServiceAccountToken": false,
 		"securityContext": M{"runAsNonRoot": true, "runAsUser": 65532, "runAsGroup": 65532, "fsGroup": 65532, "seccompProfile": M{"type": "RuntimeDefault"}},
 		"volumes":         []M{{"name": "credentials", "secret": M{"secretName": "editor-credentials", "defaultMode": 0440}}}}
-	return object("apps/v1", "Deployment", selfNS, editorName, M{"replicas": 1, "revisionHistoryLimit": 2, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels, "annotations": M{"qlab/credentials": fmt.Sprintf("%x", sha256.Sum256(b))}}, "spec": pod}})
+	return manifests.Object("apps/v1", "Deployment", selfNS, editorName, M{"replicas": 1, "revisionHistoryLimit": 2, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels, "annotations": M{"qlab/credentials": fmt.Sprintf("%x", sha256.Sum256(b))}}, "spec": pod}})
 }
 
 func editorPolicy(labels M) M {
-	peer := func(ns, k, v string) M {
-		return M{"namespaceSelector": M{"matchLabels": M{"kubernetes.io/metadata.name": ns}}, "podSelector": M{"matchLabels": M{k: v}}}
-	}
-	traefik := peer("kube-system", "app.kubernetes.io/name", "traefik")
-	return object("networking.k8s.io/v1", "NetworkPolicy", selfNS, editorName, M{
-		"podSelector": M{"matchLabels": labels}, "policyTypes": []string{"Ingress", "Egress"},
-		"ingress": []M{{"from": []M{traefik}, "ports": []M{{"port": 8444}}}},
-		"egress": []M{
-			{"to": []M{traefik}, "ports": []M{{"port": 8443}, {"port": 443}}},
-			{"to": []M{peer("qlab-auth", "app", "authelia")}, "ports": []M{{"port": 9091}}},
-			{"to": []M{peer("kube-system", "k8s-app", "kube-dns")}, "ports": []M{{"port": 53, "protocol": "UDP"}, {"port": 53, "protocol": "TCP"}}},
-		},
-	})
+	auth := M{"to": []M{manifests.Peer("qlab-auth", "app", "authelia")}, "ports": []M{{"port": 9091}}}
+	return manifests.Policy(editorName, labels, []M{manifests.FromTraefik(8444)}, []M{manifests.ToTraefik(), auth, manifests.ToDNS()})
 }
-
 func checkEditor(host, ip string, ca []byte) error {
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(ca) {

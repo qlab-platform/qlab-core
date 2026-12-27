@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
@@ -110,7 +111,7 @@ func ActionsTest(tenant, file string) error {
 	labels := M{"app": name}
 	peer := M{"namespaceSelector": M{"matchLabels": M{"kubernetes.io/metadata.name": "kube-system"}}, "podSelector": M{"matchLabels": M{"app.kubernetes.io/name": "traefik"}}}
 	policy := M{"podSelector": M{"matchLabels": labels}, "policyTypes": []string{"Ingress", "Egress"}, "egress": []M{{"to": []M{peer}, "ports": []M{{"protocol": "TCP", "port": 8443}}}}}
-	if err = kubecli.Apply(object("networking.k8s.io/v1", "NetworkPolicy", ns, name, policy)); err != nil {
+	if err = kubecli.Apply(manifests.Object("networking.k8s.io/v1", "NetworkPolicy", ns, name, policy)); err != nil {
 		return err
 	}
 	ca, err := os.ReadFile("/etc/qlab/access-ca.crt")
@@ -149,7 +150,7 @@ func ActionsTest(tenant, file string) error {
 		"volumeMounts":    []M{{"name": "bin", "mountPath": "/opt/runner", "readOnly": true}, {"name": "config", "mountPath": "/etc/runner", "readOnly": true}, {"name": "work", "mountPath": "/work"}, {"name": "tmp", "mountPath": "/tmp"}}}
 	spec := M{"restartPolicy": "Never", "automountServiceAccountToken": false, "enableServiceLinks": false, "securityContext": M{"fsGroup": 999}, "activeDeadlineSeconds": 180,
 		"hostAliases": []M{{"ip": string(ip), "hostnames": []string{strings.TrimPrefix(a.url, "https://")}}}, "containers": []M{container}, "volumes": []M{{"name": "bin", "hostPath": M{"path": path, "type": "File"}}, {"name": "config", "secret": M{"secretName": name}}, {"name": "work", "emptyDir": M{"sizeLimit": "128Mi"}}, {"name": "tmp", "emptyDir": M{"sizeLimit": "32Mi"}}}}
-	pod := object("v1", "Pod", ns, name, spec)
+	pod := manifests.Object("v1", "Pod", ns, name, spec)
 	pod["metadata"].(M)["labels"] = labels
 	if err = kubecli.Apply(pod); err != nil {
 		return err

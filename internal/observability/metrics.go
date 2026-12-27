@@ -1,17 +1,21 @@
-package gitops
+package observability
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	corev1 "k8s.io/api/core/v1"
+
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
+
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -20,7 +24,7 @@ import (
 // Shared Prometheus scrapes a loopback exporter with read access to configured namespaces.
 // Only numeric usage, workload and pod names are exposed, never spec/env/labels.
 func ServeMetrics(tenant string) error {
-	if !label.MatchString(tenant) {
+	if !endpoints.Name.MatchString(tenant) {
 		return errors.New("invalid tenant")
 	}
 	cfg, err := rest.InClusterConfig()

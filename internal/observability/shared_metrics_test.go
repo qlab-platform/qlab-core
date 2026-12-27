@@ -1,4 +1,4 @@
-package gitops
+package observability
 
 import (
 	"slices"
@@ -7,7 +7,7 @@ import (
 
 func TestSharedMetricsRoutes(t *testing.T) {
 	for _, tenant := range []string{"demo", "acme", "qlab"} {
-		src := metricsSource(tenant)
+		src := MetricsSource(tenant)
 		if src["uid"] != "qlab-metrics" {
 			t.Fatal("dashboard source changed")
 		}
@@ -17,12 +17,12 @@ func TestSharedMetricsRoutes(t *testing.T) {
 			}
 			continue
 		}
-		if src["url"] != "http://prom-qlab:8080" || src["jsonData"].(M)["httpHeaderName1"] != tenantHeader || src["secureJsonData"].(M)["httpHeaderValue1"] != tenant {
+		if src["url"] != "http://prom-qlab:8080" || src["jsonData"].(M)["httpHeaderName1"] != TenantHeader || src["secureJsonData"].(M)["httpHeaderValue1"] != tenant {
 			t.Fatalf("incorrect scope for %s", tenant)
 		}
 	}
 	args := metricsProxy()["args"].([]string)
-	for _, arg := range []string{"-label=tenant", "-header-name=" + tenantHeader, "-error-on-replace", "-enable-label-apis"} {
+	for _, arg := range []string{"-label=tenant", "-header-name=" + TenantHeader, "-error-on-replace", "-enable-label-apis"} {
 		if !slices.Contains(args, arg) {
 			t.Errorf("missing %s", arg)
 		}

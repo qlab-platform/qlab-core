@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/state"
 
 	_ "embed"
@@ -133,7 +134,7 @@ func Gateway(args []string) error {
 		if err != nil || !chatID.Match(id) {
 			return errors.New("expected numeric chat ID")
 		}
-		if err = kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta(notifyName), "data": map[string][]byte{"token": token, "chat-id": id}}); err != nil {
+		if err = kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "metadata": manifests.Meta(notifyName), "data": map[string][]byte{"token": token, "chat-id": id}}); err != nil {
 			return errors.New("cannot update notifier secret")
 		}
 		fmt.Println("Saved. The notifier reloads credentials automatically.")
@@ -418,17 +419,17 @@ func deployedEdges() []string {
 	return strings.Fields(string(b))
 }
 func deployPeer(resources applier, image, domain, app, id string, n edgeNode, data map[string][]byte) error {
-	c := M{"name": app, "image": image, "imagePullPolicy": "Never", "command": []string{"/opt/qlab/gitops", "serve-gateway"}, "env": []M{{"name": "QLAB_GATEWAY", "value": id}, {"name": "QLAB_DOMAIN", "value": domain}, {"name": "SSL_CERT_FILE", "value": "/run/qlab/roots"}, {"name": "CREDENTIALS_DIRECTORY", "value": "/run/qlab"}}, "securityContext": hardened(), "resources": monResources("384Mi"),
+	c := M{"name": app, "image": image, "imagePullPolicy": "Never", "command": []string{"/opt/qlab/gitops", "serve-gateway"}, "env": []M{{"name": "QLAB_GATEWAY", "value": id}, {"name": "QLAB_DOMAIN", "value": domain}, {"name": "SSL_CERT_FILE", "value": "/run/qlab/roots"}, {"name": "CREDENTIALS_DIRECTORY", "value": "/run/qlab"}}, "securityContext": manifests.Hardened(), "resources": manifests.Resources("384Mi"),
 		"volumeMounts":   []M{{"name": "credentials", "mountPath": "/run/qlab", "readOnly": true}, {"name": "cache", "mountPath": "/cache"}, {"name": "policy", "mountPath": "/run/policy", "readOnly": true}},
 		"readinessProbe": M{"httpGet": M{"path": "/ready", "port": 9103}, "periodSeconds": 5}}
 	volumes := []M{{"name": "policy", "configMap": M{"name": routeMap}}, {"name": "credentials", "secret": M{"secretName": app, "defaultMode": 0440}}, {"name": "cache", "persistentVolumeClaim": M{"claimName": app}}}
 	policy := editorPolicy(M{"app": app})
-	policy["metadata"] = monMeta(app)
+	policy["metadata"] = manifests.Meta(app)
 	spec := policy["spec"].(M)
 	spec["ingress"] = []M{{"from": []M{{"podSelector": M{"matchLabels": M{"app": "prom-qlab"}}}}, "ports": []M{{"port": 9103}}}}
 	egress := spec["egress"].([]M)
 	spec["egress"] = []M{egress[0], M{"to": []M{{"ipBlock": M{"cidr": n.Endpoint + "/32"}}}, "ports": []M{{"port": 51820, "protocol": "UDP"}}}}
-	if err := monApply(resources, policy, monPVC(app), monService(app, 9103), M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta(app), "data": data}, monDeploy(app, 65532, []M{c}, volumes, nil, data)); err != nil {
+	if err := manifests.ApplyAll(resources, policy, manifests.PVC(app), manifests.Service(app, 9103), M{"apiVersion": "v1", "kind": "Secret", "metadata": manifests.Meta(app), "data": data}, manifests.Deployment(app, 65532, []M{c}, volumes, nil, data)); err != nil {
 		return err
 	}
 	_, err := kubecli.Run(nil, "-n", selfNS, "rollout", "status", "deployment/"+app, "--timeout=2m")

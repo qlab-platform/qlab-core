@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 )
 
 func TestBudgetMultipass(t *testing.T) {
@@ -54,8 +56,8 @@ func TestBudgetMultipass(t *testing.T) {
 	run(zero, "apply", "--server-side", "-f", "-")
 	run(nil, "wait", "--for=jsonpath={.status.hard.pods}=0", "quota/compute", "--timeout=30s")
 	for _, obj := range []M{
-		object("v1", "Pod", ns, "blocked", M{"containers": []M{{"name": "test", "image": "docker.io/nginxinc/nginx-unprivileged:1.27-alpine"}}}),
-		object("v1", "PersistentVolumeClaim", ns, "blocked", M{"accessModes": []string{"ReadWriteOnce"}, "resources": M{"requests": M{"storage": "1Gi"}}}),
+		manifests.Object("v1", "Pod", ns, "blocked", M{"containers": []M{{"name": "test", "image": "docker.io/nginxinc/nginx-unprivileged:1.27-alpine"}}}),
+		manifests.Object("v1", "PersistentVolumeClaim", ns, "blocked", M{"accessModes": []string{"ReadWriteOnce"}, "resources": M{"requests": M{"storage": "1Gi"}}}),
 	} {
 		out, err := cmd(obj, "create", "-f", "-")
 		if err == nil || !strings.Contains(out, "exceeded quota") {
@@ -107,7 +109,7 @@ resources:
 	}
 	for _, tc := range []struct{ cpu, mem, field string }{{"51m", "16Mi", "limits.cpu"}, {"10m", "33Mi", "limits.memory"}} {
 		r := M{"cpu": tc.cpu, "memory": tc.mem}
-		probe := object("v1", "Pod", ns, "overflow", M{"containers": []M{{"name": "test", "image": "docker.io/nginxinc/nginx-unprivileged:1.27-alpine", "resources": M{"limits": r, "requests": r}}}})
+		probe := manifests.Object("v1", "Pod", ns, "overflow", M{"containers": []M{{"name": "test", "image": "docker.io/nginxinc/nginx-unprivileged:1.27-alpine", "resources": M{"limits": r, "requests": r}}}})
 		out, err := cmd(probe, "create", "-f", "-")
 		if err == nil || !strings.Contains(out, "exceeded quota") || !strings.Contains(out, tc.field) {
 			t.Fatal(out)

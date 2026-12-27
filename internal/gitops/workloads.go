@@ -8,14 +8,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
-var label = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$`)
 var imageRef = regexp.MustCompile(`^[a-z0-9.-]+/[a-z0-9._/-]+(:[a-zA-Z0-9._-]+|@sha256:[a-f0-9]{64})$`)
-
-func object(api, kind, namespace, name string, spec M) M {
-	return M{"apiVersion": api, "kind": kind, "metadata": M{"name": name, "namespace": namespace}, "spec": spec}
-}
 
 func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 	if !label.MatchString(tenant) || !label.MatchString(name) {
@@ -49,8 +47,8 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 		if err := cfg.endpoints(container, meta); err != nil {
 			return nil, err
 		}
-		deployment := object("apps/v1", "Deployment", ns, app, M{"replicas": *cfg.Replicas, "selector": M{"matchLabels": labels}, "template": M{"metadata": meta, "spec": pod}})
-		service := object("v1", "Service", ns, app, M{"selector": labels, "ports": []M{{"name": "http", "port": 80, "targetPort": cfg.Port}}})
+		deployment := manifests.Object("apps/v1", "Deployment", ns, app, M{"replicas": *cfg.Replicas, "selector": M{"matchLabels": labels}, "template": M{"metadata": meta, "spec": pod}})
+		service := manifests.Object("v1", "Service", ns, app, M{"selector": labels, "ports": []M{{"name": "http", "port": 80, "targetPort": cfg.Port}}})
 		return []M{deployment, service}, nil
 	case "network":
 		return network(domain, tenant, name, b)
@@ -141,3 +139,5 @@ func generateWorkloads(app string) error {
 	}
 	return errors.New("unknown app")
 }
+
+var label = endpoints.Name

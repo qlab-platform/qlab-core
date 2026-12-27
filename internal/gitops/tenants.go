@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/observability"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
@@ -35,11 +37,11 @@ func configureTenant(a api, name string) error {
 	traefik["podSelector"] = M{"matchLabels": M{"app.kubernetes.io/name": "traefik"}}
 	pods := M{"matchExpressions": []M{{"key": "app", "operator": "Exists"}}}
 	pol := M{"podSelector": pods, "policyTypes": []string{"Ingress", "Egress"}, "ingress": []M{{"from": []M{traefik}, "ports": []M{{"port": "http", "protocol": "TCP"}}}}}
-	pol["ingress"] = append(pol["ingress"].([]M), appMetricsIngress())
+	pol["ingress"] = append(pol["ingress"].([]M), observability.AppMetricsIngress())
 	if err := kubecli.Apply(dnsPolicy(ns, pods)); err != nil {
 		return err
 	}
-	if err := kubecli.Apply(object("networking.k8s.io/v1", "NetworkPolicy", ns, "apps", pol)); err != nil {
+	if err := kubecli.Apply(manifests.Object("networking.k8s.io/v1", "NetworkPolicy", ns, "apps", pol)); err != nil {
 		return err
 	}
 	if _, err := kubecli.Run(nil, "-n", ns, "delete", "networkpolicy", "proxy-default", "--ignore-not-found"); err != nil {
@@ -75,7 +77,7 @@ func configureTenant(a api, name string) error {
 			}
 			// Release the previous storage cap only after Argo has installed its replacement.
 			quota := M{"hard": M{"count/deployments.apps": "8", "count/ingresses.networking.k8s.io": "12", "count/clusters.postgresql.cnpg.io": "3", "pods": "25", "limits.ephemeral-storage": "8Gi"}}
-			if err := kubecli.Apply(object("v1", "ResourceQuota", ns, "sandbox", quota)); err != nil {
+			if err := kubecli.Apply(manifests.Object("v1", "ResourceQuota", ns, "sandbox", quota)); err != nil {
 				return err
 			}
 		}

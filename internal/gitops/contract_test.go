@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+
+	"github.com/qlab-platform/qlab-core/internal/observability"
 )
 
 func TestManifestContracts(t *testing.T) {
@@ -34,7 +36,7 @@ func TestManifestContracts(t *testing.T) {
 		}
 		check(tc.name, items)
 	}
-	check("logs", logResources([]string{"acme", "demo"}))
-	check("datasources", []M{metricsSource("qlab"), metricsSource("demo"), logSource("qlab"), logSource("demo")})
-	check("policies", []M{editorPolicy(M{"app": "envs"}), appMetricsIngress(), appMetricsEgress("demo"), metricsEgress(), logEgress()})
+	check("logs", observability.LogResources([]string{"acme", "demo"}))
+	check("datasources", []M{observability.MetricsSource("qlab"), observability.MetricsSource("demo"), observability.LogSource("qlab"), observability.LogSource("demo")})
+	check("policies", []M{editorPolicy(M{"app": "envs"}), observability.AppMetricsIngress(), observability.AppMetricsEgress("demo"), observability.MetricsEgress(), observability.LogEgress()})
 }

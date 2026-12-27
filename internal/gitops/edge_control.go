@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -118,18 +119,18 @@ func deployController(resources applier, image string, names []string, trust map
 	}
 	data := map[string][]byte{"access.json": trust["access.json"], "access-ca.crt": trust["access-ca.crt"], "traefik": trust["traefik"], "tenants": []byte(strings.Join(names, " ")), "reader": []byte(reader)}
 	const group = "rbac.authorization.k8s.io"
-	meta := monMeta(edgeControl)
+	meta := manifests.Meta(edgeControl)
 	dep := workerDeployment(edgeControl, image, data)
 	pod := dep["spec"].(M)["template"].(M)["spec"].(M)
 	pod["automountServiceAccountToken"] = true
 	pod["containers"].([]M)[0]["command"] = []string{"/opt/qlab/gitops", "control-gateway"}
 	policy := workerPolicy(edgeControl)
-	if err = monApply(resources,
-		M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(routeMap)},
+	if err = manifests.ApplyAll(resources,
+		M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": manifests.Meta(routeMap)},
 		M{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": meta, "automountServiceAccountToken": false},
 		M{"apiVersion": group + "/v1", "kind": "Role", "metadata": meta, "rules": []M{{"apiGroups": []string{""}, "resources": []string{"configmaps"}, "resourceNames": []string{routeMap}, "verbs": []string{"patch"}}}},
 		M{"apiVersion": group + "/v1", "kind": "RoleBinding", "metadata": meta, "roleRef": M{"apiGroup": group, "kind": "Role", "name": edgeControl}, "subjects": []M{{"kind": "ServiceAccount", "name": edgeControl, "namespace": selfNS}}},
-		M{"apiVersion": "v1", "kind": "Secret", "metadata": monMeta(edgeControl + "-credentials"), "data": data}, policy, dep); err != nil {
+		M{"apiVersion": "v1", "kind": "Secret", "metadata": manifests.Meta(edgeControl + "-credentials"), "data": data}, policy, dep); err != nil {
 		return err
 	}
 	_, err = kubecli.Run(nil, "-n", selfNS, "rollout", "status", "deployment/"+edgeControl, "--timeout=2m")

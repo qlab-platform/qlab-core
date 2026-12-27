@@ -13,6 +13,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/components"
 	"github.com/qlab-platform/qlab-core/internal/gitops"
 	"github.com/qlab-platform/qlab-core/internal/host"
+	"github.com/qlab-platform/qlab-core/internal/observability"
 )
 
 func main() {
@@ -45,7 +46,7 @@ func run() error {
 		}
 	}
 	if len(os.Args) == 3 && os.Args[1] == "tenant-metrics" {
-		return gitops.ServeMetrics(os.Args[2])
+		return observability.ServeMetrics(os.Args[2])
 	}
 	if len(os.Args) == 2 && os.Args[1] == "watch-access" {
 		return gitops.Watch()

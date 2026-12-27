@@ -1,7 +1,7 @@
-package gitops
+package observability
 
 // Dashboards are seeded once. Edits made in Grafana survive reconciliation.
-func overview(tenant string, private bool) M {
+func Overview(tenant string, private bool) M {
 	ds := M{"type": "prometheus", "uid": "qlab-metrics"}
 	panels := []M{}
 	add := func(kind, title, query, legend, unit string, x, y, w, h int) {
@@ -61,8 +61,8 @@ func overview(tenant string, private bool) M {
 	return M{"uid": uid, "title": title, "tags": []string{"qlab", "kubernetes"}, "schemaVersion": 41, "editable": true, "refresh": "30s", "timezone": "browser", "time": M{"from": "now-1h", "to": "now"}, "panels": panels}
 }
 
-func gatewayDashboard() M {
-	d := overview("qlab", false)
+func GatewayDashboard() M {
+	d := Overview("qlab", false)
 	d["uid"] = "gateways"
 	d["title"] = "QLab · Gateways"
 	d["tags"] = []string{"qlab", "gateway"}
@@ -106,8 +106,8 @@ func metricPanel(id int, kind, title, query, legend, unit string, x, y, w, h int
 	return p
 }
 
-func selfDashboard() M {
-	d := overview("qlab", false)
+func SelfDashboard() M {
+	d := Overview("qlab", false)
 	d["uid"] = "qlab-self"
 	d["title"] = "QLab · qlab-self"
 	var panels []M
@@ -135,8 +135,8 @@ func selfDashboard() M {
 	d["panels"] = panels
 	return d
 }
-func securityDashboard() M {
-	d := overview("qlab", false)
+func SecurityDashboard() M {
+	d := Overview("qlab", false)
 	d["uid"] = "gateway-security"
 	d["title"] = "QLab · Безопасность"
 	var panels []M
@@ -167,8 +167,8 @@ func securityDashboard() M {
 	return d
 }
 
-func hostDashboard() M {
-	d := overview("qlab", false)
+func HostDashboard() M {
+	d := Overview("qlab", false)
 	d["uid"] = "qlab-host"
 	d["title"] = "QLab · Сервер"
 	var panels []M

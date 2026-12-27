@@ -11,10 +11,11 @@ import (
 	"filippo.io/age"
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/installer"
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
-type applier interface{ Apply(any) error }
+type applier = manifests.Applier
 type standalone struct{}
 
 func (standalone) Apply(obj any) error { return kubecli.Apply(obj) }

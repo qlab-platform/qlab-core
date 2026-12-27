@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"k8s.io/apimachinery/pkg/api/resource"
 )
 
@@ -102,7 +103,7 @@ func computeQuota(tenant string, raw []byte) (M, error) {
 		}
 		hard["requests.storage"] = storage.String()
 	}
-	q := object("v1", "ResourceQuota", "tenant-"+tenant, "compute", M{"hard": hard})
+	q := manifests.Object("v1", "ResourceQuota", "tenant-"+tenant, "compute", M{"hard": hard})
 	q["metadata"].(M)["annotations"] = M{"argocd.argoproj.io/sync-wave": "-1"}
 	return q, nil
 }
@@ -116,5 +117,5 @@ func readBudget(root *os.Root, tenant string) (M, error) {
 
 func defaultLimits(ns string) M {
 	limits := M{"limits": []M{{"type": "Container", "default": M{"cpu": "500m", "memory": "512Mi", "ephemeral-storage": "512Mi"}, "defaultRequest": M{"cpu": "20m", "memory": "32Mi", "ephemeral-storage": "16Mi"}}}}
-	return object("v1", "LimitRange", ns, "container-defaults", limits)
+	return manifests.Object("v1", "LimitRange", ns, "container-defaults", limits)
 }

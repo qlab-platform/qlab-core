@@ -1,13 +1,15 @@
-package gitops
+package observability
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/manifests"
+
 	_ "embed"
 	"encoding/json"
 	"strings"
 )
 
 //go:embed pod_logs.json
-var podLogsDashboard json.RawMessage
+var PodLogsDashboard json.RawMessage
 
 //go:embed loki.yaml
 var lokiConfig string
@@ -22,7 +24,7 @@ func logNamespace(t string) string {
 	return "tenant-" + t
 }
 
-func logResources(tenants []string) []M {
+func LogResources(tenants []string) []M {
 	const name = "qlab-logs"
 	const group = "rbac.authorization.k8s.io"
 	items := []M{}
@@ -52,35 +54,35 @@ func logResources(tenants []string) []M {
 	}
 	config := M{"name": "config", "mountPath": "/config", "readOnly": true}
 	loki := M{"name": "loki", "image": "docker.io/grafana/loki:3.7.11", "args": []string{"-config.file=/config/loki.yaml"},
-		"securityContext": hardened(), "resources": monResources("512Mi"),
+		"securityContext": manifests.Hardened(), "resources": manifests.Resources("512Mi"),
 		"volumeMounts":   []M{config, {"name": "data", "mountPath": "/data"}},
 		"readinessProbe": M{"httpGet": M{"path": "/ready", "port": 3100}, "periodSeconds": 5}}
 	alloy := M{"name": "alloy", "image": "docker.io/grafana/alloy:v1.23.0",
 		"args":            []string{"run", "--disable-reporting", "--storage.path=/state", "--server.http.listen-addr=0.0.0.0:12345", "/config/pods.alloy"},
-		"securityContext": hardened(), "resources": monResources("256Mi"),
+		"securityContext": manifests.Hardened(), "resources": manifests.Resources("256Mi"),
 		"volumeMounts":   []M{config, {"name": "data", "mountPath": "/state", "subPath": "alloy"}, {"name": "token", "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount", "readOnly": true}},
 		"readinessProbe": M{"httpGet": M{"path": "/-/ready", "port": 12345}, "periodSeconds": 5}}
 	alloy["resources"].(M)["requests"].(M)["memory"] = "160Mi"
 	loki["resources"].(M)["requests"].(M)["memory"] = "96Mi"
-	policy := object("cilium.io/v2", "CiliumNetworkPolicy", selfNS, name, M{
+	policy := manifests.Object("cilium.io/v2", "CiliumNetworkPolicy", selfNS, name, M{
 		"endpointSelector": M{"matchLabels": M{"app": name}},
 		"ingress":          []M{{"fromEndpoints": []M{{"matchLabels": M{"app": grafana}}}, "toPorts": []M{{"ports": []M{{"port": "3100", "protocol": "TCP"}}}}}},
 		"egress":           []M{{"toEntities": []string{"kube-apiserver", "host"}, "toPorts": []M{{"ports": []M{{"port": "6443", "protocol": "TCP"}}}}}},
 	})
 	return append(items,
-		M{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": monMeta(name), "automountServiceAccountToken": false},
-		policy, monPVC(name), monService(name, 3100),
-		M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": monMeta(name), "data": files},
-		monDeploy(name, 10001, []M{loki, alloy}, volumes, M{"serviceAccountName": name}, files))
+		M{"apiVersion": "v1", "kind": "ServiceAccount", "metadata": manifests.Meta(name), "automountServiceAccountToken": false},
+		policy, manifests.PVC(name), manifests.Service(name, 3100),
+		M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": manifests.Meta(name), "data": files},
+		manifests.Deployment(name, 10001, []M{loki, alloy}, volumes, M{"serviceAccountName": name}, files))
 }
 
-func logSource(t string) M {
+func LogSource(t string) M {
 	return M{"uid": "qlab-logs", "name": "Loki", "type": "loki", "url": "http://qlab-logs:3100", "access": "proxy", "isDefault": false,
 		"jsonData":       M{"httpHeaderName1": "X-Scope-OrgID"},
 		"secureJsonData": M{"httpHeaderValue1": logNamespace(t)}}
 }
 
-func logEgress() M {
+func LogEgress() M {
 	selector := M{"matchLabels": M{"app": "qlab-logs"}}
 	return M{"to": []M{{"podSelector": selector}}, "ports": []M{{"port": 3100}}}
 }

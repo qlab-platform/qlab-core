@@ -1,4 +1,4 @@
-package gitops
+package observability
 
 import (
 	"strings"
@@ -8,7 +8,7 @@ import (
 func TestSharedLogs(t *testing.T) {
 	counts := map[string]int{}
 	roles := map[string]bool{}
-	for _, obj := range logResources([]string{"acme", "demo"}) {
+	for _, obj := range LogResources([]string{"acme", "demo"}) {
 		kind := obj["kind"].(string)
 		counts[kind]++
 		ns := obj["metadata"].(M)["namespace"].(string)
@@ -44,7 +44,7 @@ func TestSharedLogs(t *testing.T) {
 		}
 	}
 	for id, ns := range map[string]string{"acme": "tenant-acme", "demo": "tenant-demo", "qlab": "qlab-self"} {
-		source := logSource(id)
+		source := LogSource(id)
 		if !roles[ns] || source["secureJsonData"].(M)["httpHeaderValue1"] != ns || source["jsonData"].(M)["httpHeaderName1"] != "X-Scope-OrgID" {
 			t.Errorf("incorrect tenant mapping for %s", id)
 		}

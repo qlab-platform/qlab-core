@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/grafanaapi"
+	"github.com/qlab-platform/qlab-core/internal/observability"
 )
 
 // Grafana's administrative API is called over loopback by the sync sidecar.
@@ -232,7 +233,7 @@ func (g dashboardAPI) syncOrg(t string, users []grafUser, d Directory, local gra
 	if t != "qlab" {
 		return g.ensureDashboard(t, true)
 	}
-	for _, dash := range []M{gatewayDashboard(), selfDashboard(), securityDashboard(), hostDashboard()} {
+	for _, dash := range []M{observability.GatewayDashboard(), observability.SelfDashboard(), observability.SecurityDashboard(), observability.HostDashboard()} {
 		if err := g.request("GET", "/dashboards/uid/"+dash["uid"].(string), nil, nil); err == notFound {
 			if err = g.request("POST", "/dashboards/db", M{"dashboard": dash, "folderUid": "public", "overwrite": false}, nil); err != nil {
 				return err
@@ -330,7 +331,7 @@ func (g dashboardAPI) ensureDashboard(t string, private bool) error {
 	if err := g.request("GET", "/dashboards/uid/"+uid, nil, nil); err != notFound {
 		return err
 	}
-	if err := g.request("POST", "/dashboards/db", M{"dashboard": overview(t, private), "folderUid": folder, "overwrite": false}, nil); err != nil {
+	if err := g.request("POST", "/dashboards/db", M{"dashboard": observability.Overview(t, private), "folderUid": folder, "overwrite": false}, nil); err != nil {
 		return err
 	}
 	if private {
@@ -342,14 +343,14 @@ func (g dashboardAPI) ensureDashboard(t string, private bool) error {
 func (g dashboardAPI) ensureLogs(t string) error {
 	err := g.request("GET", "/datasources/uid/qlab-logs", nil, nil)
 	if err == notFound {
-		err = g.request("POST", "/datasources", logSource(t), nil)
+		err = g.request("POST", "/datasources", observability.LogSource(t), nil)
 	}
 	if err != nil {
 		return err
 	}
 	err = g.request("GET", "/dashboards/uid/qlab-pod-logs", nil, nil)
 	if err == notFound {
-		return g.request("POST", "/dashboards/db", M{"dashboard": podLogsDashboard, "overwrite": false}, nil)
+		return g.request("POST", "/dashboards/db", M{"dashboard": observability.PodLogsDashboard, "overwrite": false}, nil)
 	}
 	return err
 }
@@ -360,4 +361,25 @@ func (g dashboardAPI) request(method, path string, body, result any) error {
 		return notFound
 	}
 	return err
+}
+
+func (g dashboardAPI) ensureMetrics(t string) error {
+	const path = "/datasources/uid/qlab-metrics"
+	source := observability.MetricsSource(t)
+	var old struct {
+		URL              string
+		JSONData         struct{ HTTPHeaderName1 string }
+		SecureJSONFields struct{ HTTPHeaderValue1 bool }
+	}
+	err := g.request("GET", path, nil, &old)
+	if err == notFound {
+		return g.request("POST", "/datasources", source, nil)
+	}
+	if err != nil {
+		return err
+	}
+	if old.URL != source["url"] || t != "qlab" && (old.JSONData.HTTPHeaderName1 != observability.TenantHeader || !old.SecureJSONFields.HTTPHeaderValue1) {
+		return g.request("PUT", path, source, nil)
+	}
+	return nil
 }
