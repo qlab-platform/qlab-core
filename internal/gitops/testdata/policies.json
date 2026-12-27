@@ -1,0 +1,199 @@
+[
+  {
+    "apiVersion": "networking.k8s.io/v1",
+    "kind": "NetworkPolicy",
+    "metadata": {
+      "name": "qlab-envs",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 8443
+            },
+            {
+              "port": 443
+            }
+          ],
+          "to": [
+            {
+              "namespaceSelector": {
+                "matchLabels": {
+                  "kubernetes.io/metadata.name": "kube-system"
+                }
+              },
+              "podSelector": {
+                "matchLabels": {
+                  "app.kubernetes.io/name": "traefik"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ports": [
+            {
+              "port": 9091
+            }
+          ],
+          "to": [
+            {
+              "namespaceSelector": {
+                "matchLabels": {
+                  "kubernetes.io/metadata.name": "qlab-auth"
+                }
+              },
+              "podSelector": {
+                "matchLabels": {
+                  "app": "authelia"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ports": [
+            {
+              "port": 53,
+              "protocol": "UDP"
+            },
+            {
+              "port": 53,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "namespaceSelector": {
+                "matchLabels": {
+                  "kubernetes.io/metadata.name": "kube-system"
+                }
+              },
+              "podSelector": {
+                "matchLabels": {
+                  "k8s-app": "kube-dns"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "ingress": [
+        {
+          "from": [
+            {
+              "namespaceSelector": {
+                "matchLabels": {
+                  "kubernetes.io/metadata.name": "kube-system"
+                }
+              },
+              "podSelector": {
+                "matchLabels": {
+                  "app.kubernetes.io/name": "traefik"
+                }
+              }
+            }
+          ],
+          "ports": [
+            {
+              "port": 8444
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "app": "envs"
+        }
+      },
+      "policyTypes": [
+        "Ingress",
+        "Egress"
+      ]
+    }
+  },
+  {
+    "from": [
+      {
+        "namespaceSelector": {
+          "matchLabels": {
+            "kubernetes.io/metadata.name": "qlab-self"
+          }
+        },
+        "podSelector": {
+          "matchLabels": {
+            "app": "prom-qlab"
+          }
+        }
+      }
+    ],
+    "ports": [
+      {
+        "port": "metrics",
+        "protocol": "TCP"
+      }
+    ]
+  },
+  {
+    "toEndpoints": [
+      {
+        "matchExpressions": [
+          {
+            "key": "app",
+            "operator": "Exists"
+          }
+        ],
+        "matchLabels": {
+          "k8s:io.kubernetes.pod.namespace": "tenant-demo"
+        }
+      }
+    ],
+    "toPorts": [
+      {
+        "ports": [
+          {
+            "port": "metrics",
+            "protocol": "TCP"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "ports": [
+      {
+        "port": 9090
+      },
+      {
+        "port": 8080
+      }
+    ],
+    "to": [
+      {
+        "podSelector": {
+          "matchLabels": {
+            "app": "prom-qlab"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "ports": [
+      {
+        "port": 3100
+      }
+    ],
+    "to": [
+      {
+        "podSelector": {
+          "matchLabels": {
+            "app": "qlab-logs"
+          }
+        }
+      }
+    ]
+  }
+]

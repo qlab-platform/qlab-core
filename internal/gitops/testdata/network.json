@@ -1,0 +1,81 @@
+[
+  {
+    "apiVersion": "networking.k8s.io/v1",
+    "kind": "NetworkPolicy",
+    "metadata": {
+      "name": "network-accounting",
+      "namespace": "tenant-acme"
+    },
+    "spec": {
+      "ingress": [
+        {
+          "from": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "app": "app-backend"
+                }
+              }
+            }
+          ],
+          "ports": [
+            {
+              "port": 8080,
+              "protocol": "TCP"
+            },
+            {
+              "port": 9000,
+              "protocol": "UDP"
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "app": "app-accounting"
+        }
+      },
+      "policyTypes": [
+        "Ingress",
+        "Egress"
+      ]
+    }
+  },
+  {
+    "apiVersion": "cilium.io/v2",
+    "kind": "CiliumNetworkPolicy",
+    "metadata": {
+      "name": "external-accounting",
+      "namespace": "tenant-acme"
+    },
+    "spec": {
+      "egress": [
+        {
+          "toFQDNs": [
+            {
+              "matchName": "example.org"
+            }
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "443",
+                  "protocol": "TCP"
+                }
+              ],
+              "serverNames": [
+                "example.org"
+              ]
+            }
+          ]
+        }
+      ],
+      "endpointSelector": {
+        "matchLabels": {
+          "app": "app-accounting"
+        }
+      }
+    }
+  }
+]

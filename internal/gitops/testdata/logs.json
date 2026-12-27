@@ -1,0 +1,472 @@
+[
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "Role",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "qlab-self"
+    },
+    "rules": [
+      {
+        "apiGroups": [
+          ""
+        ],
+        "resources": [
+          "pods"
+        ],
+        "verbs": [
+          "get",
+          "list",
+          "watch"
+        ]
+      },
+      {
+        "apiGroups": [
+          ""
+        ],
+        "resources": [
+          "pods/log"
+        ],
+        "verbs": [
+          "get"
+        ]
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "RoleBinding",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "qlab-self"
+    },
+    "roleRef": {
+      "apiGroup": "rbac.authorization.k8s.io",
+      "kind": "Role",
+      "name": "qlab-logs"
+    },
+    "subjects": [
+      {
+        "kind": "ServiceAccount",
+        "name": "qlab-logs",
+        "namespace": "qlab-self"
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "Role",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "tenant-acme"
+    },
+    "rules": [
+      {
+        "apiGroups": [
+          ""
+        ],
+        "resources": [
+          "pods"
+        ],
+        "verbs": [
+          "get",
+          "list",
+          "watch"
+        ]
+      },
+      {
+        "apiGroups": [
+          ""
+        ],
+        "resources": [
+          "pods/log"
+        ],
+        "verbs": [
+          "get"
+        ]
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "RoleBinding",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "tenant-acme"
+    },
+    "roleRef": {
+      "apiGroup": "rbac.authorization.k8s.io",
+      "kind": "Role",
+      "name": "qlab-logs"
+    },
+    "subjects": [
+      {
+        "kind": "ServiceAccount",
+        "name": "qlab-logs",
+        "namespace": "qlab-self"
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "Role",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "tenant-demo"
+    },
+    "rules": [
+      {
+        "apiGroups": [
+          ""
+        ],
+        "resources": [
+          "pods"
+        ],
+        "verbs": [
+          "get",
+          "list",
+          "watch"
+        ]
+      },
+      {
+        "apiGroups": [
+          ""
+        ],
+        "resources": [
+          "pods/log"
+        ],
+        "verbs": [
+          "get"
+        ]
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "RoleBinding",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "tenant-demo"
+    },
+    "roleRef": {
+      "apiGroup": "rbac.authorization.k8s.io",
+      "kind": "Role",
+      "name": "qlab-logs"
+    },
+    "subjects": [
+      {
+        "kind": "ServiceAccount",
+        "name": "qlab-logs",
+        "namespace": "qlab-self"
+      }
+    ]
+  },
+  {
+    "apiVersion": "v1",
+    "automountServiceAccountToken": false,
+    "kind": "ServiceAccount",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "qlab-self"
+    }
+  },
+  {
+    "apiVersion": "cilium.io/v2",
+    "kind": "CiliumNetworkPolicy",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "egress": [
+        {
+          "toEntities": [
+            "kube-apiserver",
+            "host"
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "6443",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "endpointSelector": {
+        "matchLabels": {
+          "app": "qlab-logs"
+        }
+      },
+      "ingress": [
+        {
+          "fromEndpoints": [
+            {
+              "matchLabels": {
+                "app": "grafana"
+              }
+            }
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "3100",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "kind": "PersistentVolumeClaim",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "accessModes": [
+        "ReadWriteOnce"
+      ],
+      "resources": {
+        "requests": {
+          "storage": "1Gi"
+        }
+      },
+      "storageClassName": "local-path"
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "ports": [
+        {
+          "name": "http",
+          "port": 3100,
+          "targetPort": 3100
+        }
+      ],
+      "selector": {
+        "app": "qlab-logs"
+      }
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "data": {
+      "loki.yaml": "auth_enabled: true\nserver:\n  http_listen_port: 3100\n  log_level: warn\ncommon:\n  path_prefix: /data\n  replication_factor: 1\n  ring:\n    instance_addr: 127.0.0.1\n    kvstore:\n      store: inmemory\n  storage:\n    filesystem:\n      chunks_directory: /data/chunks\n      rules_directory: /data/rules\nschema_config:\n  configs:\n    - from: \"2024-01-01\"\n      store: tsdb\n      object_store: filesystem\n      schema: v13\n      index:\n        prefix: index_\n        period: 24h\ningester:\n  wal:\n    dir: /data/wal\ncompactor:\n  working_directory: /data/compactor\n  retention_enabled: true\n  delete_request_store: filesystem\nlimits_config:\n  retention_period: 168h\n  max_query_parallelism: 2\n  tsdb_max_query_parallelism: 2\n  ingestion_rate_mb: 1\n  ingestion_burst_size_mb: 2\nanalytics:\n  reporting_enabled: false\n",
+      "pods.alloy": "discovery.kubernetes \"pods\" {\n  role = \"pod\"\n  namespaces {\n    names = [\"qlab-self\",\"tenant-acme\",\"tenant-demo\"]\n  }\n}\n\ndiscovery.relabel \"pods\" {\n  targets = discovery.kubernetes.pods.targets\n  rule {\n    source_labels = [\"__meta_kubernetes_namespace\"]\n    target_label = \"namespace\"\n  }\n  rule {\n    source_labels = [\"__meta_kubernetes_pod_name\"]\n    target_label = \"pod\"\n  }\n  rule {\n    source_labels = [\"__meta_kubernetes_pod_container_name\"]\n    target_label = \"container\"\n  }\n  rule {\n    source_labels = [\"__meta_kubernetes_pod_label_app\"]\n    target_label = \"app\"\n  }\n}\n\nloki.source.kubernetes \"pods\" {\n  targets = discovery.relabel.pods.output\n  forward_to = [loki.process.format.receiver]\n}\n\n// Keep the original line. Add JSON parsing and validation stages here.\nloki.process \"format\" {\n  stage.tenant {\n    label = \"namespace\"\n  }\n  forward_to = [loki.write.local.receiver]\n}\n\nloki.write \"local\" {\n  endpoint {\n    url = \"http://127.0.0.1:3100/loki/api/v1/push\"\n  }\n}\n"
+    },
+    "kind": "ConfigMap",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "qlab-self"
+    }
+  },
+  {
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+      "name": "qlab-logs",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "replicas": 1,
+      "revisionHistoryLimit": 1,
+      "selector": {
+        "matchLabels": {
+          "app": "qlab-logs"
+        }
+      },
+      "strategy": {
+        "type": "Recreate"
+      },
+      "template": {
+        "metadata": {
+          "annotations": {
+            "qlab/config": "82536dbdf8986a581d2319a659800663f09e50001225cfafdca5779f364548ef"
+          },
+          "labels": {
+            "app": "qlab-logs"
+          }
+        },
+        "spec": {
+          "automountServiceAccountToken": false,
+          "containers": [
+            {
+              "args": [
+                "-config.file=/config/loki.yaml"
+              ],
+              "image": "docker.io/grafana/loki:3.7.11",
+              "name": "loki",
+              "readinessProbe": {
+                "httpGet": {
+                  "path": "/ready",
+                  "port": 3100
+                },
+                "periodSeconds": 5
+              },
+              "resources": {
+                "limits": {
+                  "cpu": "1",
+                  "memory": "512Mi"
+                },
+                "requests": {
+                  "cpu": "20m",
+                  "memory": "96Mi"
+                }
+              },
+              "securityContext": {
+                "allowPrivilegeEscalation": false,
+                "capabilities": {
+                  "drop": [
+                    "ALL"
+                  ]
+                },
+                "readOnlyRootFilesystem": true
+              },
+              "volumeMounts": [
+                {
+                  "mountPath": "/config",
+                  "name": "config",
+                  "readOnly": true
+                },
+                {
+                  "mountPath": "/data",
+                  "name": "data"
+                }
+              ]
+            },
+            {
+              "args": [
+                "run",
+                "--disable-reporting",
+                "--storage.path=/state",
+                "--server.http.listen-addr=0.0.0.0:12345",
+                "/config/pods.alloy"
+              ],
+              "image": "docker.io/grafana/alloy:v1.23.0",
+              "name": "alloy",
+              "readinessProbe": {
+                "httpGet": {
+                  "path": "/-/ready",
+                  "port": 12345
+                },
+                "periodSeconds": 5
+              },
+              "resources": {
+                "limits": {
+                  "cpu": "1",
+                  "memory": "256Mi"
+                },
+                "requests": {
+                  "cpu": "20m",
+                  "memory": "160Mi"
+                }
+              },
+              "securityContext": {
+                "allowPrivilegeEscalation": false,
+                "capabilities": {
+                  "drop": [
+                    "ALL"
+                  ]
+                },
+                "readOnlyRootFilesystem": true
+              },
+              "volumeMounts": [
+                {
+                  "mountPath": "/config",
+                  "name": "config",
+                  "readOnly": true
+                },
+                {
+                  "mountPath": "/state",
+                  "name": "data",
+                  "subPath": "alloy"
+                },
+                {
+                  "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                  "name": "token",
+                  "readOnly": true
+                }
+              ]
+            }
+          ],
+          "enableServiceLinks": false,
+          "securityContext": {
+            "fsGroup": 10001,
+            "runAsGroup": 10001,
+            "runAsNonRoot": true,
+            "runAsUser": 10001,
+            "seccompProfile": {
+              "type": "RuntimeDefault"
+            }
+          },
+          "serviceAccountName": "qlab-logs",
+          "volumes": [
+            {
+              "configMap": {
+                "name": "qlab-logs"
+              },
+              "name": "config"
+            },
+            {
+              "name": "data",
+              "persistentVolumeClaim": {
+                "claimName": "qlab-logs"
+              }
+            },
+            {
+              "name": "token",
+              "projected": {
+                "sources": [
+                  {
+                    "serviceAccountToken": {
+                      "expirationSeconds": 3600,
+                      "path": "token"
+                    }
+                  },
+                  {
+                    "configMap": {
+                      "items": [
+                        {
+                          "key": "ca.crt",
+                          "path": "ca.crt"
+                        }
+                      ],
+                      "name": "kube-root-ca.crt"
+                    }
+                  },
+                  {
+                    "downwardAPI": {
+                      "items": [
+                        {
+                          "fieldRef": {
+                            "fieldPath": "metadata.namespace"
+                          },
+                          "path": "namespace"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

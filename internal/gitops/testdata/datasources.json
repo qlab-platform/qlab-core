@@ -1,0 +1,58 @@
+[
+  {
+    "access": "proxy",
+    "isDefault": true,
+    "jsonData": {
+      "httpMethod": "POST",
+      "timeInterval": "30s"
+    },
+    "name": "Prometheus",
+    "type": "prometheus",
+    "uid": "qlab-metrics",
+    "url": "http://prom-qlab:9090"
+  },
+  {
+    "access": "proxy",
+    "isDefault": true,
+    "jsonData": {
+      "httpHeaderName1": "X-QLab-Tenant",
+      "httpMethod": "POST",
+      "timeInterval": "30s"
+    },
+    "name": "Prometheus",
+    "secureJsonData": {
+      "httpHeaderValue1": "demo"
+    },
+    "type": "prometheus",
+    "uid": "qlab-metrics",
+    "url": "http://prom-qlab:8080"
+  },
+  {
+    "access": "proxy",
+    "isDefault": false,
+    "jsonData": {
+      "httpHeaderName1": "X-Scope-OrgID"
+    },
+    "name": "Loki",
+    "secureJsonData": {
+      "httpHeaderValue1": "qlab-self"
+    },
+    "type": "loki",
+    "uid": "qlab-logs",
+    "url": "http://qlab-logs:3100"
+  },
+  {
+    "access": "proxy",
+    "isDefault": false,
+    "jsonData": {
+      "httpHeaderName1": "X-Scope-OrgID"
+    },
+    "name": "Loki",
+    "secureJsonData": {
+      "httpHeaderValue1": "tenant-demo"
+    },
+    "type": "loki",
+    "uid": "qlab-logs",
+    "url": "http://qlab-logs:3100"
+  }
+]

@@ -1,0 +1,40 @@
+package gitops
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"testing"
+)
+
+func TestManifestContracts(t *testing.T) {
+	check := func(name string, v any) {
+		t.Helper()
+		got, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := "testdata/" + name + ".json"
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(bytes.TrimSpace(want), got) {
+			t.Errorf("unexpected manifest change in %s", path)
+		}
+	}
+	for _, tc := range []struct{ name, kind, data string }{
+		{"legacy", "deployments", "image: example.com/shop:1\nport: 8080\nreplicas: 1"},
+		{"probes", "deployments", "image: example.com/shop:1\nport: 8080\nreplicas: 2\nmetrics: {port: 9091}\nhealth: {}\nready: {}\nstartup: {}"},
+		{"network", "network", examplePolicy},
+	} {
+		items, err := resources("qlab.test", "acme", tc.kind, "accounting", []byte(tc.data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(tc.name, items)
+	}
+	check("logs", logResources([]string{"acme", "demo"}))
+	check("datasources", []M{metricsSource("qlab"), metricsSource("demo"), logSource("qlab"), logSource("demo")})
+	check("policies", []M{editorPolicy(M{"app": "envs"}), appMetricsIngress(), appMetricsEgress("demo"), metricsEgress(), logEgress()})
+}
