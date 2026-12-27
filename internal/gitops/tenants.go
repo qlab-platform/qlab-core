@@ -10,6 +10,7 @@ import (
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/networking"
 	"github.com/qlab-platform/qlab-core/internal/observability"
 	"github.com/qlab-platform/qlab-core/internal/state"
 	"github.com/qlab-platform/qlab-core/internal/tenants"
@@ -39,7 +40,7 @@ func configureTenant(a api, name string) error {
 	pods := M{"matchExpressions": []M{{"key": "app", "operator": "Exists"}}}
 	pol := M{"podSelector": pods, "policyTypes": []string{"Ingress", "Egress"}, "ingress": []M{{"from": []M{traefik}, "ports": []M{{"port": "http", "protocol": "TCP"}}}}}
 	pol["ingress"] = append(pol["ingress"].([]M), observability.AppMetricsIngress())
-	if err := kubecli.Apply(dnsPolicy(ns, pods)); err != nil {
+	if err := kubecli.Apply(networking.DNSPolicy(ns, pods)); err != nil {
 		return err
 	}
 	if err := kubecli.Apply(manifests.Object("networking.k8s.io/v1", "NetworkPolicy", ns, "apps", pol)); err != nil {

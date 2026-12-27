@@ -7,62 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/qlab-platform/qlab-core/internal/config"
-	"github.com/qlab-platform/qlab-core/internal/manifests"
-	"github.com/qlab-platform/qlab-core/internal/tenants"
+	"github.com/qlab-platform/qlab-core/internal/workloads"
 )
-
-type database struct {
-	Size      int               `yaml:"storageGi"`
-	Resources tenants.Resources `yaml:",inline"`
-}
-
-func (cfg database) cluster(tenant, name string) (M, error) {
-	if !label.MatchString(tenant) || !label.MatchString(name) {
-		return nil, errors.New("invalid tenant or database name")
-	}
-	if cfg.Size < 1 || cfg.Size > 10 {
-		return nil, errors.New("storageGi must be 1..10")
-	}
-	res, err := cfg.Resources.Manifest(true)
-	if err != nil {
-		return nil, err
-	}
-	return manifests.Object("postgresql.cnpg.io/v1", "Cluster", "tenant-"+tenant, "db-"+name, M{
-		"instances": 1, "resources": res,
-		"storage":   M{"storageClass": "local-path", "size": fmt.Sprint(cfg.Size) + "Gi"},
-		"bootstrap": M{"initdb": M{"owner": "app", "database": "app"}},
-	}), nil
-}
-
-func databaseList(tenant string, raw []byte) ([]M, error) {
-	var cfg struct{ Databases []map[string]database }
-	if config.Decode(raw, &cfg) != nil || cfg.Databases == nil {
-		return nil, errors.New("expected databases list with storageGi, requests and limits under each name")
-	}
-	if len(cfg.Databases) > 3 {
-		return nil, errors.New("at most 3 databases per tenant")
-	}
-	seen := map[string]bool{}
-	var out []M
-	for i, item := range cfg.Databases {
-		if len(item) != 1 {
-			return nil, fmt.Errorf("databases[%d]: expected one database name", i)
-		}
-		for name, db := range item {
-			if seen[name] {
-				return nil, fmt.Errorf("duplicate database %q", name)
-			}
-			seen[name] = true
-			cluster, err := db.cluster(tenant, name)
-			if err != nil {
-				return nil, fmt.Errorf("database %s: %w", name, err)
-			}
-			out = append(out, cluster)
-		}
-	}
-	return out, nil
-}
 
 func optionalFile(root *os.Root, path string, max int64) ([]byte, error) {
 	info, err := root.Lstat(path)
@@ -111,7 +57,7 @@ func tenantResources(root *os.Root, tenant string) ([]M, error) {
 		if len(files) > 0 {
 			return nil, fmt.Errorf("remove %s files in the same commit as databases.yaml", legacy)
 		}
-		items, err := databaseList(tenant, raw)
+		items, err := workloads.DatabaseList(tenant, raw)
 		if err != nil {
 			return nil, fmt.Errorf("%s/databases.yaml: %w", dir, err)
 		}

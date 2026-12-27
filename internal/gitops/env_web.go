@@ -5,7 +5,9 @@ import (
 	"crypto/tls"
 
 	"github.com/qlab-platform/qlab-core/internal/config"
+	"github.com/qlab-platform/qlab-core/internal/environments"
 	"github.com/qlab-platform/qlab-core/internal/identity"
+	"github.com/qlab-platform/qlab-core/internal/workloads"
 
 	_ "embed"
 	"encoding/base64"
@@ -34,7 +36,7 @@ type envServer struct {
 }
 type edit struct {
 	Tenant, App, Revision, Mode, Action, Deployment string
-	Variables, Secrets                              variables
+	Variables, Secrets                              environments.Variables
 	PR                                              int
 	Base                                            string
 }
@@ -280,7 +282,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 			if e != nil {
 				return nil, e
 			}
-			var cfg deploymentFile
+			var cfg workloads.Deployment
 			if config.Decode(b, &cfg) != nil {
 				return nil, errInvalid
 			}
@@ -289,7 +291,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 			out["secrets"] = sec
 			return out, nil
 		}
-		if in.Variables == nil || in.Secrets == nil || in.Variables.check() != nil || in.Secrets.check() != nil {
+		if in.Variables == nil || in.Secrets == nil || in.Variables.Check() != nil || in.Secrets.Check() != nil {
 			return nil, fmt.Errorf("%w: недопустимое имя или значение", errInvalid)
 		}
 		for key := range in.Variables {
@@ -313,11 +315,11 @@ func (s envServer) handle(user string, in edit) (M, error) {
 		if !maps.Equal(sec, in.Secrets) {
 			var b []byte
 			if len(in.Secrets) > 0 {
-				b, e = seal(in.Tenant, in.App, in.Secrets)
+				b, e = environments.Seal(in.Tenant, in.App, in.Secrets)
 				if e != nil {
 					return nil, e
 				}
-				check, e := unseal(in.Tenant, in.App, b)
+				check, e := environments.Unseal(in.Tenant, in.App, b)
 				if e != nil || !maps.Equal(check, in.Secrets) {
 					return nil, errors.New("SOPS roundtrip failed")
 				}

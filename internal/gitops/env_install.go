@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/environments"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
@@ -25,8 +26,8 @@ import (
 func ensureSops() error {
 	hashes := map[string]string{"arm64": "f66de6f528dca946e910d74fa36a62a7714c11d0db16bd3c9bd8acf73b66704b", "amd64": "14e2e1ba3bef31e74b70cf0b674f6443c80f6c5f3df15d05ffc57c34851b4998"}
 	check := func(b []byte) bool { return fmt.Sprintf("%x", sha256.Sum256(b)) == hashes[runtime.GOARCH] }
-	if b, err := os.ReadFile(sopsBin); err == nil && check(b) {
-		return os.Chmod(sopsBin, 0755)
+	if b, err := os.ReadFile(environments.SopsBin); err == nil && check(b) {
+		return os.Chmod(environments.SopsBin, 0755)
 	}
 	c := http.Client{Timeout: 2 * time.Minute}
 	r, err := c.Get("https://github.com/getsops/sops/releases/download/v3.12.2/sops-v3.12.2.linux." + runtime.GOARCH)
@@ -38,10 +39,10 @@ func ensureSops() error {
 	if err != nil || r.StatusCode != 200 || !check(b) {
 		return errors.New("SOPS download or checksum failed")
 	}
-	if err = state.Save(sopsBin, b); err != nil {
+	if err = state.Save(environments.SopsBin, b); err != nil {
 		return err
 	}
-	return os.Chmod(sopsBin, 0755)
+	return os.Chmod(environments.SopsBin, 0755)
 }
 func editorHost(url string) string {
 	return "envs.self." + strings.TrimPrefix(url, "https://git.")

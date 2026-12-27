@@ -10,8 +10,10 @@ import (
 
 	"filippo.io/age"
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/environments"
 	"github.com/qlab-platform/qlab-core/internal/installer"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/networking"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
@@ -25,7 +27,7 @@ func Install(extra string) error {
 }
 func installPlatform(extra string, resources applier) error {
 	for _, ns := range []string{"qlab-auth", "qlab-git", "qlab-infra", "qlab-system"} {
-		if err := kubecli.Apply(systemIngress(ns)); err != nil {
+		if err := kubecli.Apply(networking.SystemIngress(ns)); err != nil {
 			return err
 		}
 	}
@@ -107,7 +109,7 @@ func installServices(resources applier, a api, tenants []string) error {
 		if !label.MatchString(t) {
 			return errors.New("invalid tenant")
 		}
-		if _, err := ageIdentity(t); os.IsNotExist(err) {
+		if _, err := environments.Identity(t); os.IsNotExist(err) {
 			_, files, e := a.snapshot(t)
 			if e != nil {
 				return e
@@ -121,7 +123,7 @@ func installServices(resources applier, a api, tenants []string) error {
 			if e != nil {
 				return e
 			}
-			if e = state.Save(keyPath(t), []byte(key.String()+"\n")); e != nil {
+			if e = state.Save(environments.KeyPath(t), []byte(key.String()+"\n")); e != nil {
 				return e
 			}
 		} else if err != nil {
@@ -163,7 +165,7 @@ func installServices(resources applier, a api, tenants []string) error {
 		}
 	}
 	for _, t := range tenants {
-		if data["age-"+t], err = os.ReadFile(keyPath(t)); err != nil {
+		if data["age-"+t], err = os.ReadFile(environments.KeyPath(t)); err != nil {
 			return err
 		}
 	}

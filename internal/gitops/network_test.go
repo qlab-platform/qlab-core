@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/qlab-platform/qlab-core/internal/config"
+	"github.com/qlab-platform/qlab-core/internal/networking"
 )
 
 const examplePolicy = `application: accounting
@@ -56,30 +57,30 @@ func TestNetwork(t *testing.T) {
 		}
 	}
 	for _, pair := range [][2]string{{"accounting", "other"}, {"backend", "other/backend"}, {"backend", "app.backend"}, {"backend", "*"}, {"[backend]", "[]"}, {"TCP/8080", "TCP/0"}, {"TCP/8080", "TCP/65536"}, {"TCP/8080", "ICMP/1"}, {"example.org", "*.org"}, {"example.org", "api.qlab.test"}, {"example.org", "127.0.0.1"}, {"TCP/443", "UDP/443"}, {"dnsNames", "dnsName"}} {
-		if _, err := network("qlab.test", "acme", "accounting", []byte(strings.ReplaceAll(examplePolicy, pair[0], pair[1]))); err == nil {
+		if _, err := networking.Render("qlab.test", "acme", "accounting", []byte(strings.ReplaceAll(examplePolicy, pair[0], pair[1]))); err == nil {
 			t.Error(pair)
 		}
 	}
 }
 func TestExposure(t *testing.T) {
-	var a, b networkFile
+	var a, b networking.Rules
 	if config.Decode([]byte(examplePolicy), &a) != nil || config.Decode([]byte(examplePolicy), &b) != nil {
 		t.Fatal()
 	}
 	b.Application = "backend"
 	b.Ingress[0].From.Applications = []string{"proxy"}
 	b.Ingress[0].From.AllowPublic = true
-	if checkExposure([]string{"proxy"}, []networkFile{a, b}) == nil {
+	if networking.CheckExposure([]string{"proxy"}, []networking.Rules{a, b}) == nil {
 		t.Fatal("indirect public path")
 	}
-	if checkExposure([]string{"backend"}, []networkFile{a}) == nil {
+	if networking.CheckExposure([]string{"backend"}, []networking.Rules{a}) == nil {
 		t.Fatal("direct public path")
 	}
-	if err := checkExposure(nil, []networkFile{a, b}); err != nil {
+	if err := networking.CheckExposure(nil, []networking.Rules{a, b}); err != nil {
 		t.Fatal(err)
 	}
 	a.Ingress[0].From.AllowPublic = true
-	if err := checkExposure([]string{"proxy"}, []networkFile{a, b}); err != nil {
+	if err := networking.CheckExposure([]string{"proxy"}, []networking.Rules{a, b}); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -12,18 +12,9 @@ import (
 
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/gitops/approvals"
-	"github.com/qlab-platform/qlab-core/internal/tenants"
-	"gopkg.in/yaml.v3"
+	"github.com/qlab-platform/qlab-core/internal/networking"
+	"github.com/qlab-platform/qlab-core/internal/workloads"
 )
-
-type deploymentFile struct {
-	Metrics, Health, Ready, Startup *appEndpoint
-	Image                           string
-	Port                            int
-	Replicas                        *int
-	LegacyOwners                    yaml.Node `yaml:"owners"` // Read existing deployments during migration only.
-	Resources                       tenants.Resources
-}
 
 type entry struct {
 	Path, Mode, Type, SHA string
@@ -70,8 +61,8 @@ func (a api) blob(path string, f entry) ([]byte, error) {
 	}
 	return base64.StdEncoding.DecodeString(v.Content)
 }
-func (a api) deployment(tenant, name string) (deploymentFile, error) {
-	var d deploymentFile
+func (a api) deployment(tenant, name string) (workloads.Deployment, error) {
+	var d workloads.Deployment
 	if !label.MatchString(name) {
 		return d, errors.New("invalid application")
 	}
@@ -98,7 +89,7 @@ func (a api) allowed(tenant, kind, name string, old, next []byte) error {
 	}
 	switch kind {
 	case "deployments":
-		var d deploymentFile
+		var d workloads.Deployment
 		if next == nil {
 			return errors.New("stop with replicas: 0")
 		}
@@ -131,7 +122,7 @@ func (a api) allowed(tenant, kind, name string, old, next []byte) error {
 			return denied
 		}
 		if next != nil {
-			var cfg networkFile
+			var cfg networking.Rules
 			if config.Decode(next, &cfg) != nil {
 				return denied
 			}

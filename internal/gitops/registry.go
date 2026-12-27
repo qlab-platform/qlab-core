@@ -13,29 +13,10 @@ import (
 	"strings"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/registry"
 	"github.com/qlab-platform/qlab-core/internal/state"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
-
-const pullSecret = "qlab-registry"
-
-func registryImage(domain, tenant, image string) (bool, error) {
-	host, path, _ := strings.Cut(image, "/")
-	local := "git." + domain
-	if !strings.EqualFold(strings.TrimRight(host, "."), local) {
-		return false, nil
-	}
-	name, _, _ := strings.Cut(path, ":")
-	for _, part := range strings.Split(name, "/") {
-		if part == "" || part == "." || part == ".." {
-			return false, errors.New("invalid registry path")
-		}
-	}
-	if host != local || !strings.HasPrefix(path, tenant+"/") {
-		return false, errors.New("registry image must belong to " + local + "/" + tenant)
-	}
-	return true, nil
-}
 
 func hostsEntry(raw []byte, host, ip string) ([]byte, error) {
 	const marker = "# qlab-forgejo-registry"
@@ -193,5 +174,5 @@ func (a api) registry(tenant string) error {
 	if err != nil {
 		return err
 	}
-	return kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/dockerconfigjson", "metadata": M{"name": pullSecret, "namespace": "tenant-" + tenant}, "data": map[string][]byte{".dockerconfigjson": data}})
+	return kubecli.Apply(M{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/dockerconfigjson", "metadata": M{"name": registry.PullSecret, "namespace": "tenant-" + tenant}, "data": map[string][]byte{".dockerconfigjson": data}})
 }

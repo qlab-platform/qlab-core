@@ -7,11 +7,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/environments"
+
 	corev1 "k8s.io/api/core/v1"
+
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes"
+
 	metaclient "k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 )
@@ -76,12 +81,12 @@ func (c secretController) sync(tenant string) error {
 		if err != nil {
 			return err
 		}
-		name := secretName(app, raw)
+		name := environments.SecretName(app, raw)
 		if _, ok := stale[name]; ok {
 			delete(stale, name)
 			continue
 		}
-		v, err := unseal(tenant, app, raw)
+		v, err := environments.Unseal(tenant, app, raw)
 		if err != nil {
 			return err
 		}

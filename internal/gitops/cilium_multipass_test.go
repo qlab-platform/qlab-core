@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/networking"
 )
 
 // Both sites must first work from an unrestricted pod. Reverse the permission
@@ -41,7 +43,7 @@ func TestCiliumEgress(t *testing.T) {
 	}
 	run(nil, "create", "namespace", ns)
 	defer run(nil, "delete", "namespace", ns, "--wait=false")
-	apply(dnsPolicy(ns, M{"matchLabels": M{"app": "app-probe"}}))
+	apply(networking.DNSPolicy(ns, M{"matchLabels": M{"app": "app-probe"}}))
 	for _, name := range []string{"control", "probe"} {
 		run(nil, "run", name, "--image=docker.io/nginxinc/nginx-unprivileged:1.27-alpine", "--labels=app=app-"+name, "--restart=Never", "--command", "--", "sleep", "600")
 	}
@@ -60,7 +62,7 @@ func TestCiliumEgress(t *testing.T) {
 	}
 	check("control", "YY")
 	for _, test := range []struct{ host, want string }{{"example.com", "YN"}, {"www.iana.org", "NY"}} {
-		rules, err := network("qlab.test", tenant, "probe", []byte(fmt.Sprintf("application: probe\negress:\n  - to:\n      dnsNames: [%s]\n      ports: [TCP/443]\n", test.host)))
+		rules, err := networking.Render("qlab.test", tenant, "probe", []byte(fmt.Sprintf("application: probe\negress:\n  - to:\n      dnsNames: [%s]\n      ports: [TCP/443]\n", test.host)))
 		if err != nil {
 			t.Fatal(err)
 		}

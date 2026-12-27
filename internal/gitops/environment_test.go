@@ -2,12 +2,14 @@ package gitops
 
 import (
 	"bytes"
-	"filippo.io/age"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"filippo.io/age"
+	"github.com/qlab-platform/qlab-core/internal/environments"
 )
 
 func TestEnvManifest(t *testing.T) {
@@ -32,7 +34,7 @@ func TestEnvManifest(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = injectEnv(root, "shop", items[0]); err != nil {
+		if err = environments.Inject(root, "shop", items[0]); err != nil {
 			t.Fatal(err)
 		}
 		return items[0]["spec"].(M)["template"].(M)["spec"].(M)["containers"].([]M)[0]
@@ -52,13 +54,13 @@ func TestEnvManifest(t *testing.T) {
 		t.Fatal("rotation must change pod template")
 	}
 	for _, bad := range []string{"PORT: 90", "a: 1\na: 2", "nested: {a: b}", "sops: 1", "X_unencrypted: secret"} {
-		if _, e := parseVariables([]byte(bad)); e == nil {
+		if _, e := environments.Parse([]byte(bad)); e == nil {
 			t.Error(bad)
 		}
 	}
 }
 func TestSopsIntegration(t *testing.T) {
-	if _, err := os.Stat(sopsBin); err != nil {
+	if _, err := os.Stat(environments.SopsBin); err != nil {
 		t.Skip("requires installed SOPS")
 	}
 	d := t.TempDir()
@@ -68,29 +70,29 @@ func TestSopsIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(keyPath(tenant), []byte(id.String()), 0600); err != nil {
+		if err = os.WriteFile(environments.KeyPath(tenant), []byte(id.String()), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	v := variables{"TOKEN": "test-only-token", "ABC": "123", "MULTI": "a\nb", "EMPTY": ""}
-	b, err := seal("acme", "shop", v)
+	v := environments.Variables{"TOKEN": "test-only-token", "ABC": "123", "MULTI": "a\nb", "EMPTY": ""}
+	b, err := environments.Seal("acme", "shop", v)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Contains(b, []byte(v["TOKEN"])) {
 		t.Fatal("plaintext")
 	}
-	got, err := unseal("acme", "shop", b)
+	got, err := environments.Unseal("acme", "shop", b)
 	if err != nil || !maps.Equal(got, v) {
 		t.Fatalf("roundtrip: %v", err)
 	}
 	for _, pair := range []string{"demo/shop", "acme/other"} {
 		tenant, app, _ := strings.Cut(pair, "/")
-		if _, e := unseal(tenant, app, b); e == nil {
+		if _, e := environments.Unseal(tenant, app, b); e == nil {
 			t.Fatal("cross scope")
 		}
 	}
-	if _, err = unseal("acme", "shop", bytes.Replace(b, []byte("TOKEN:"), []byte("OTHER:"), 1)); err == nil {
+	if _, err = environments.Unseal("acme", "shop", bytes.Replace(b, []byte("TOKEN:"), []byte("OTHER:"), 1)); err == nil {
 		t.Fatal("tampering")
 	}
 }

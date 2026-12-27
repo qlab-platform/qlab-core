@@ -14,6 +14,7 @@ import (
 
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/tenants"
+	"github.com/qlab-platform/qlab-core/internal/workloads"
 )
 
 func TestBudgetMultipass(t *testing.T) {
@@ -77,7 +78,7 @@ func TestBudgetMultipass(t *testing.T) {
 			run(o, "create", "-f", "-")
 		}
 	}
-	dbs, err := databaseList(tenant, []byte(`databases:
+	dbs, err := workloads.DatabaseList(tenant, []byte(`databases:
   - orders:
       storageGi: 1
       requests: {cpu: 100m, memory: 256Mi}

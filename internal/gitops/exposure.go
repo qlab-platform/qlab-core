@@ -2,49 +2,15 @@ package gitops
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/qlab-platform/qlab-core/internal/config"
+	"github.com/qlab-platform/qlab-core/internal/networking"
 )
-
-// Treat every granted ingress as usable. A sender can enable its egress at
-// any time. Check both PR types so publishing an existing client also requires
-// the recipient's opt-in. Track indirect paths through intermediate apps.
-func checkExposure(public []string, rules []networkFile) error {
-	type edge struct {
-		target  string
-		allowed bool
-	}
-	links := map[string][]edge{}
-	for _, cfg := range rules {
-		for _, r := range cfg.Ingress {
-			for _, src := range r.From.Applications {
-				links[src] = append(links[src], edge{cfg.Application, r.From.AllowPublic})
-			}
-		}
-	}
-	seen := map[string]bool{}
-	for len(public) > 0 {
-		src := public[0]
-		public = public[1:]
-		if seen[src] {
-			continue
-		}
-		seen[src] = true
-		for _, e := range links[src] {
-			if !e.allowed {
-				return fmt.Errorf("public path %s to %s requires allowPublic on receiver", src, e.target)
-			}
-			public = append(public, e.target)
-		}
-	}
-	return nil
-}
 
 func (a api) exposure(tenant, kind string, after tree) error {
 	var public []string
-	var rules []networkFile
+	var rules []networking.Rules
 	for _, k := range []string{"network", "publications"} {
 		path := "/repos/" + tenant + "/" + k
 		files := after
@@ -68,7 +34,7 @@ func (a api) exposure(tenant, kind string, after tree) error {
 				return err
 			}
 			if k == "network" {
-				var cfg networkFile
+				var cfg networking.Rules
 				if config.Decode(b, &cfg) != nil {
 					return errors.New("invalid policy")
 				}
@@ -84,5 +50,5 @@ func (a api) exposure(tenant, kind string, after tree) error {
 			}
 		}
 	}
-	return checkExposure(public, rules)
+	return networking.CheckExposure(public, rules)
 }

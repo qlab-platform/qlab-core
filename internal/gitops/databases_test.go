@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/qlab-platform/qlab-core/internal/workloads"
 )
 
 func TestDatabaseList(t *testing.T) {
@@ -17,7 +19,7 @@ func TestDatabaseList(t *testing.T) {
       storageGi: 10
       limits: {cpu: 1, memory: 1Gi}
 `)
-	items, err := databaseList("acme", data)
+	items, err := workloads.DatabaseList("acme", data)
 	if err != nil || len(items) != 2 {
 		t.Fatal(items, err)
 	}
@@ -30,7 +32,7 @@ func TestDatabaseList(t *testing.T) {
 	if items[1]["spec"].(M)["resources"].(M)["limits"].(M)["memory"] != "1Gi" {
 		t.Fatal(items)
 	}
-	if out, err := databaseList("acme", []byte("databases: []")); err != nil || len(out) > 0 {
+	if out, err := workloads.DatabaseList("acme", []byte("databases: []")); err != nil || len(out) > 0 {
 		t.Fatal(err)
 	}
 	for _, item := range []string{
@@ -41,7 +43,7 @@ func TestDatabaseList(t *testing.T) {
 		"[{bad.name: {storageGi: 1}}]", "[{orders: {storageGi: 11}}]",
 		"[{a: {storageGi: 1}}, {b: {storageGi: 1}}, {c: {storageGi: 1}}, {d: {storageGi: 1}}]",
 	} {
-		if _, err := databaseList("acme", []byte("databases: "+item)); err == nil {
+		if _, err := workloads.DatabaseList("acme", []byte("databases: "+item)); err == nil {
 			t.Errorf("accepted %s", item)
 		}
 	}

@@ -1,4 +1,4 @@
-package gitops
+package workloads
 
 import (
 	"fmt"
@@ -6,15 +6,15 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
-type appEndpoint struct {
+type Endpoint struct {
 	Port int
 	Path string
 }
 
-func (cfg deploymentFile) endpoints(container, meta M) error {
+func (cfg Deployment) endpoints(container, meta M) error {
 	for _, p := range []struct {
 		key, path         string
-		endpoint          *appEndpoint
+		endpoint          *Endpoint
 		period, threshold int
 	}{
 		{"livenessProbe", "/health", cfg.Health, 10, 3},

@@ -1,4 +1,4 @@
-package gitops
+package networking
 
 import (
 	"errors"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
@@ -19,7 +20,7 @@ type endpoint struct {
 	DNSNames     []string `yaml:"dnsNames"`
 	Ports        []string
 }
-type networkFile struct {
+type Rules struct {
 	Application string
 	Ingress     []struct{ From endpoint }
 	Egress      []struct{ To endpoint }
@@ -48,8 +49,8 @@ func ports(list []string) ([]M, error) {
 	return out, nil
 }
 func appPeer(name string) M { return M{"podSelector": M{"matchLabels": M{"app": "app-" + name}}} }
-func network(domain, tenant, name string, b []byte) ([]M, error) {
-	var cfg networkFile
+func Render(domain, tenant, name string, b []byte) ([]M, error) {
+	var cfg Rules
 	if config.Decode(b, &cfg) != nil || cfg.Application != name {
 		return nil, errors.New("application must match network filename, check YAML fields")
 	}
@@ -92,7 +93,7 @@ func network(domain, tenant, name string, b []byte) ([]M, error) {
 		}
 		var peers []M
 		for _, app := range e.Applications {
-			if !label.MatchString(app) {
+			if !endpoints.Name.MatchString(app) {
 				return errors.New("invalid local application")
 			}
 			peers = append(peers, appPeer(app))
@@ -134,7 +135,7 @@ func network(domain, tenant, name string, b []byte) ([]M, error) {
 
 // DNS interception supplies the IP identities used by toFQDNs. Keep cluster
 // DNS operational for every workload. DNS replies alone grant no connections.
-func dnsPolicy(ns string, pods M) M {
+func DNSPolicy(ns string, pods M) M {
 	resolver := M{"matchLabels": M{"k8s:io.kubernetes.pod.namespace": "kube-system", "k8s:k8s-app": "kube-dns"}}
 	port := M{"ports": []M{{"port": "53", "protocol": "ANY"}}, "rules": M{"dns": []M{{"matchPattern": "*"}}}}
 	restricted := []string{"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4", "168.63.129.16/32"}
@@ -147,7 +148,7 @@ func dnsPolicy(ns string, pods M) M {
 
 // CNPG reaches postgres across namespaces. API server webhooks originate
 // from the local node. CI and tenant clients must use the Traefik routes.
-func systemIngress(ns string) M {
+func SystemIngress(ns string) M {
 	allowed := map[string][]string{
 		"qlab-auth":   {"qlab-auth", "kube-system", "qlab-self", "qlab-git"},
 		"qlab-git":    {"qlab-git", "kube-system", "qlab-system", "argocd", "qlab-self"},
@@ -164,3 +165,39 @@ func systemIngress(ns string) M {
 	}
 	return manifests.Object("networking.k8s.io/v1", "NetworkPolicy", ns, "qlab-system-ingress", M{"podSelector": M{}, "policyTypes": []string{"Ingress"}, "ingress": []M{{"from": peers}}})
 }
+
+// Treat every granted ingress as usable. A sender can enable its egress at
+// any time. Check both PR types so publishing an existing client also requires
+// the recipient's opt-in. Track indirect paths through intermediate apps.
+func CheckExposure(public []string, rules []Rules) error {
+	type edge struct {
+		target  string
+		allowed bool
+	}
+	links := map[string][]edge{}
+	for _, cfg := range rules {
+		for _, r := range cfg.Ingress {
+			for _, src := range r.From.Applications {
+				links[src] = append(links[src], edge{cfg.Application, r.From.AllowPublic})
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for len(public) > 0 {
+		src := public[0]
+		public = public[1:]
+		if seen[src] {
+			continue
+		}
+		seen[src] = true
+		for _, e := range links[src] {
+			if !e.allowed {
+				return fmt.Errorf("public path %s to %s requires allowPublic on receiver", src, e.target)
+			}
+			public = append(public, e.target)
+		}
+	}
+	return nil
+}
+
+type M = map[string]any

@@ -5,12 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/qlab-platform/qlab-core/internal/networking"
 	"github.com/qlab-platform/qlab-core/internal/observability"
 )
 
 func TestSystemIngress(t *testing.T) {
 	for _, ns := range []string{"qlab-auth", "qlab-git", "qlab-infra", "qlab-system"} {
-		spec := systemIngress(ns)["spec"].(M)
+		spec := networking.SystemIngress(ns)["spec"].(M)
 		peers := spec["ingress"].([]M)[0]["from"].([]M)
 		if len(peers) == 0 {
 			t.Fatal(ns)
