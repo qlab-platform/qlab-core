@@ -45,7 +45,11 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 			container["imagePullPolicy"] = "Always"
 			pod["imagePullSecrets"] = []M{{"name": pullSecret}}
 		}
-		deployment := object("apps/v1", "Deployment", ns, app, M{"replicas": *cfg.Replicas, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels}, "spec": pod}})
+		meta := M{"labels": labels}
+		if err := cfg.endpoints(container, meta); err != nil {
+			return nil, err
+		}
+		deployment := object("apps/v1", "Deployment", ns, app, M{"replicas": *cfg.Replicas, "selector": M{"matchLabels": labels}, "template": M{"metadata": meta, "spec": pod}})
 		service := object("v1", "Service", ns, app, M{"selector": labels, "ports": []M{{"name": "http", "port": 80, "targetPort": cfg.Port}}})
 		return []M{deployment, service}, nil
 	case "network":

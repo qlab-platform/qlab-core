@@ -33,6 +33,9 @@ func ServeMetrics(tenant string) error {
 		return err
 	}
 	mux := http.NewServeMux()
+	if tenant == "qlab" {
+		mux.HandleFunc("GET /targets", appDiscovery(client, strings.Fields(os.Getenv("QLAB_TENANTS"))))
+	}
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 		defer cancel()

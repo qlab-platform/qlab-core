@@ -32,6 +32,7 @@ func configureTenant(a api, name string) error {
 	traefik["podSelector"] = M{"matchLabels": M{"app.kubernetes.io/name": "traefik"}}
 	pods := M{"matchExpressions": []M{{"key": "app", "operator": "Exists"}}}
 	pol := M{"podSelector": pods, "policyTypes": []string{"Ingress", "Egress"}, "ingress": []M{{"from": []M{traefik}, "ports": []M{{"port": "http", "protocol": "TCP"}}}}}
+	pol["ingress"] = append(pol["ingress"].([]M), appMetricsIngress())
 	if err := apply(dnsPolicy(ns, pods)); err != nil {
 		return err
 	}

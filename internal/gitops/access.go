@@ -15,11 +15,12 @@ import (
 )
 
 type deploymentFile struct {
-	Image        string
-	Port         int
-	Replicas     *int
-	LegacyOwners yaml.Node `yaml:"owners"` // Read existing deployments during migration only.
-	Resources    workloadResources
+	Metrics, Health, Ready, Startup *appEndpoint
+	Image                           string
+	Port                            int
+	Replicas                        *int
+	LegacyOwners                    yaml.Node `yaml:"owners"` // Read existing deployments during migration only.
+	Resources                       workloadResources
 }
 
 type revision struct {

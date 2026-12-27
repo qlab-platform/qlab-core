@@ -77,6 +77,7 @@ func installProm(image string, tenants []string) error {
 		}
 	}
 	cfg := "global:\n  scrape_interval: 30s\n  scrape_timeout: 10s\nscrape_configs:\n- job_name: kubernetes\n  static_configs:\n  - targets: ['127.0.0.1:9102']\n"
+	cfg += appScrape
 	secretPath := "/var/run/secrets/kubernetes.io/serviceaccount"
 	volumes := []M{
 		{"name": "config", "configMap": M{"name": name}},
@@ -113,6 +114,9 @@ func installProm(image string, tenants []string) error {
 	}
 	files := M{"prometheus.yml": cfg + "rule_files: ['/config/alerts.yml']\n", "alerts.yml": securityRules}
 	spec := policy["spec"].(M)
+	for _, t := range tenants {
+		spec["egress"] = append(spec["egress"].([]M), appMetricsEgress(t))
+	}
 	spec["ingress"] = append(spec["ingress"].([]M), proxyIngress())
 	service := monService(name, 9090)
 	service["spec"].(M)["ports"] = append(service["spec"].(M)["ports"].([]M), proxyPort())
