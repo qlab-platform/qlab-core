@@ -36,7 +36,11 @@ func TestBootstrap(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
-	mp("launch", "24.04", "--name", vm, "--memory", "4G", "--disk", "16G", "--cpus", "2")
+	memory, disk := "4G", "16G"
+	if os.Getenv("QLAB_FULL") == "1" {
+		memory, disk = "6G", "26G"
+	}
+	mp("launch", "24.04", "--name", vm, "--memory", memory, "--disk", disk, "--cpus", "2")
 	if keep {
 		defer t.Logf("VM retained: multipass shell %s", vm)
 	} else {
@@ -55,7 +59,16 @@ func TestBootstrap(t *testing.T) {
 		}
 	}
 	if os.Getenv("QLAB_FULL") == "1" {
-		guest("sudo", "./bootstrap", "install", "qlab.test")
+		if prior := os.Getenv("QLAB_UPGRADE_FROM"); prior != "" {
+			mp("transfer", prior, vm+":previous")
+			guest("chmod", "+x", "previous")
+			guest("sudo", "./previous", "install", "qlab.test")
+			mp("transfer", "check-upgrade.sh", vm+":check-upgrade.sh")
+			guest("sudo", "sh", "check-upgrade.sh")
+			t.Log("upgrade preserved administrator credentials, tenant key and monitoring volumes")
+		} else {
+			guest("sudo", "./bootstrap", "install", "qlab.test")
+		}
 		mp("transfer", "check-admin.sh", vm+":check-admin.sh")
 		guest("sudo", "sh", "check-admin.sh")
 		avatar, err := os.ReadFile("../internal/access/administrator.png")
