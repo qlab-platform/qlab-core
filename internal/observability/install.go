@@ -1,6 +1,8 @@
 package observability
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/observability/grafana"
+
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -58,7 +60,7 @@ func (state GrafanaAccess) Install(resources manifests.Applier, image, dir strin
 		syncData[k] = trust[k]
 	}
 	settings := map[string][]byte{"GF_SECURITY_ADMIN_PASSWORD": password, "GF_SECURITY_SECRET_KEY": key, "GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET": []byte(state.GrafanaClient)}
-	if err = manifests.ApplyAll(resources, GrafanaResources(image, state.Domain, settings, syncData, edge.Cert, edge.Key)...); err != nil {
+	if err = manifests.ApplyAll(resources, grafana.GrafanaResources(image, state.Domain, settings, syncData, edge.Cert, edge.Key)...); err != nil {
 		return err
 	}
 	return nil
@@ -66,7 +68,7 @@ func (state GrafanaAccess) Install(resources manifests.Applier, image, dir strin
 
 func WaitReadyAndRetireLegacy(tenants []string) error {
 	for _, n := range []string{"prom-qlab", "qlab-logs", "grafana"} {
-		if _, err := kubecli.Run(nil, "-n", selfNS, "rollout", "status", "deployment/"+n, "--timeout=3m"); err != nil {
+		if _, err := kubecli.Run(nil, "-n", manifests.SelfNS, "rollout", "status", "deployment/"+n, "--timeout=3m"); err != nil {
 			return err
 		}
 	}
@@ -76,12 +78,12 @@ func WaitReadyAndRetireLegacy(tenants []string) error {
 			continue
 		}
 		name := "deployment/prom-" + t
-		found, e := kubecli.Run(nil, "-n", selfNS, "get", name, "--ignore-not-found", "-o", "name")
+		found, e := kubecli.Run(nil, "-n", manifests.SelfNS, "get", name, "--ignore-not-found", "-o", "name")
 		if e != nil {
 			return e
 		}
 		if len(found) > 0 {
-			if _, e = kubecli.Run(nil, "-n", selfNS, "scale", name, "--replicas=0"); e != nil {
+			if _, e = kubecli.Run(nil, "-n", manifests.SelfNS, "scale", name, "--replicas=0"); e != nil {
 				return e
 			}
 		}

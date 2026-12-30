@@ -1,10 +1,10 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
+
 	"encoding/json"
 	"testing"
-
-	"github.com/qlab-platform/qlab-core/internal/observability"
 
 	corev1 "k8s.io/api/core/v1"
 )
@@ -40,7 +40,7 @@ func TestAppEndpoints(t *testing.T) {
 		p.Status.Phase = corev1.PodRunning
 		p.Status.PodIP = "fd00::1"
 		c := p.Spec.Containers[0]
-		target, ok := observability.PodTarget("acme", &p)
+		target, ok := discovery.PodTarget("acme", &p)
 		if !enabled {
 			if ok || len(c.Ports) != 1 || c.ReadinessProbe != nil || c.LivenessProbe != nil || c.StartupProbe != nil {
 				t.Fatal("legacy deployment changed")
@@ -53,11 +53,11 @@ func TestAppEndpoints(t *testing.T) {
 		if !ok || target.Targets[0] != "[fd00::1]:9091" || target.Labels["tenant"] != "acme" || target.Labels["__metrics_path__"] != "/metrics" {
 			t.Fatal(target)
 		}
-		if _, ok = observability.PodTarget("demo", &p); ok {
+		if _, ok = discovery.PodTarget("demo", &p); ok {
 			t.Fatal("wrong namespace")
 		}
 		p.Status.Phase = corev1.PodSucceeded
-		if _, ok = observability.PodTarget("acme", &p); ok {
+		if _, ok = discovery.PodTarget("acme", &p); ok {
 			t.Fatal("finished pod")
 		}
 	}

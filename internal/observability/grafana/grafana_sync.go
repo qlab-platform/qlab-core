@@ -1,6 +1,10 @@
-package observability
+package grafana
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
+
+	"github.com/qlab-platform/qlab-core/internal/observability/logging"
+
 	"errors"
 	"fmt"
 	"net/http"
@@ -335,14 +339,14 @@ func (g dashboardAPI) ensureDashboard(t string, private bool) error {
 func (g dashboardAPI) ensureLogs(t string) error {
 	err := g.request("GET", "/datasources/uid/qlab-logs", nil, nil)
 	if err == grafanaapi.NotFound {
-		err = g.request("POST", "/datasources", LogSource(t), nil)
+		err = g.request("POST", "/datasources", logging.LogSource(t), nil)
 	}
 	if err != nil {
 		return err
 	}
 	err = g.request("GET", "/dashboards/uid/qlab-pod-logs", nil, nil)
 	if err == grafanaapi.NotFound {
-		return g.request("POST", "/dashboards/db", M{"dashboard": PodLogsDashboard, "overwrite": false}, nil)
+		return g.request("POST", "/dashboards/db", M{"dashboard": logging.PodLogsDashboard, "overwrite": false}, nil)
 	}
 	return err
 }
@@ -355,7 +359,7 @@ func (g dashboardAPI) request(method, path string, body, result any) error {
 
 func (g dashboardAPI) ensureMetrics(t string) error {
 	const path = "/datasources/uid/qlab-metrics"
-	source := MetricsSource(t)
+	source := prometheus.MetricsSource(t)
 	var old struct {
 		URL              string
 		JSONData         struct{ HTTPHeaderName1 string }
@@ -368,7 +372,7 @@ func (g dashboardAPI) ensureMetrics(t string) error {
 	if err != nil {
 		return err
 	}
-	if old.URL != source["url"] || t != "qlab" && (old.JSONData.HTTPHeaderName1 != TenantHeader || !old.SecureJSONFields.HTTPHeaderValue1) {
+	if old.URL != source["url"] || t != "qlab" && (old.JSONData.HTTPHeaderName1 != prometheus.TenantHeader || !old.SecureJSONFields.HTTPHeaderValue1) {
 		return g.request("PUT", path, source, nil)
 	}
 	return nil

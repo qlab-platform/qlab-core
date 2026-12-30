@@ -1,4 +1,4 @@
-package observability
+package logging
 
 import (
 	_ "embed"
@@ -83,3 +83,9 @@ func LogSource(t string) M {
 }
 
 func LogEgress() manifests.EgressRule { return manifests.To(manifests.LocalApp("qlab-logs"), 3100) }
+
+const selfNS = manifests.SelfNS
+
+type M = manifests.M
+
+const grafana = "grafana"

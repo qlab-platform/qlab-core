@@ -1,6 +1,8 @@
-package observability
+package discovery
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/manifests"
+
 	"context"
 	"encoding/json"
 	"net"
@@ -43,7 +45,7 @@ func PodTarget(t string, p *corev1.Pod) (appTarget, bool) {
 	return appTarget{}, false
 }
 
-func appDiscovery(client kubernetes.Interface, tenants []string) http.HandlerFunc {
+func Handler(client kubernetes.Interface, tenants []string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 		defer cancel()
@@ -65,7 +67,7 @@ func appDiscovery(client kubernetes.Interface, tenants []string) http.HandlerFun
 	}
 }
 
-const appScrape = `- job_name: applications
+const Scrape = `- job_name: applications
   http_sd_configs:
   - url: http://127.0.0.1:9102/targets
     refresh_interval: 30s
@@ -91,3 +93,7 @@ func AppMetricsEgress(t string) M {
 	return M{"toEndpoints": []M{{"matchLabels": M{"k8s:io.kubernetes.pod.namespace": "tenant-" + t}, "matchExpressions": []M{{"key": "app", "operator": "Exists"}}}},
 		"toPorts": []M{{"ports": []M{{"port": "metrics", "protocol": "TCP"}}}}}
 }
+
+const selfNS = manifests.SelfNS
+
+type M = manifests.M

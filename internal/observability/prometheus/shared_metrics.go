@@ -1,4 +1,4 @@
-package observability
+package prometheus
 
 import "github.com/qlab-platform/qlab-core/internal/manifests"
 

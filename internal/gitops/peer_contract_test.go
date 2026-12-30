@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/qlab-platform/qlab-core/internal/gateway"
-	"github.com/qlab-platform/qlab-core/internal/observability"
+	"github.com/qlab-platform/qlab-core/internal/observability/grafana"
 )
 
 type policyCapture struct{ policy any }
@@ -19,14 +19,14 @@ func TestServicePolicies(t *testing.T) {
 	if !errors.Is(err, captured) {
 		t.Fatal(err)
 	}
-	var grafana M
-	for _, m := range observability.GrafanaResources("test", "lab.test", nil, nil, nil, nil) {
+	var grafanaPolicy M
+	for _, m := range grafana.GrafanaResources("test", "lab.test", nil, nil, nil, nil) {
 		if m["kind"] == "NetworkPolicy" {
-			grafana = m
+			grafanaPolicy = m
 		}
 	}
-	if grafana == nil {
+	if grafanaPolicy == nil {
 		t.Fatal("missing Grafana network policy")
 	}
-	checkManifest(t, "service-policies", []any{c.policy, grafana})
+	checkManifest(t, "service-policies", []any{c.policy, grafanaPolicy})
 }

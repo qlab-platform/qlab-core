@@ -1,12 +1,13 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/observability/grafana"
+
 	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/qlab-platform/qlab-core/internal/networking"
-	"github.com/qlab-platform/qlab-core/internal/observability"
 )
 
 func TestSystemIngress(t *testing.T) {
@@ -25,12 +26,12 @@ func TestSystemIngress(t *testing.T) {
 	}
 }
 func TestHostDashboardScope(t *testing.T) {
-	b, _ := json.Marshal(observability.HostDashboard())
+	b, _ := json.Marshal(grafana.HostDashboard())
 	if !strings.Contains(string(b), "qlab_host_temperature_celsius") {
 		t.Fatal("missing host metrics")
 	}
 	for _, private := range []bool{false, true} {
-		b, _ = json.Marshal(observability.Overview("acme", private))
+		b, _ = json.Marshal(grafana.Overview("acme", private))
 		if strings.Contains(string(b), "qlab_host_") {
 			t.Fatal("host data in tenant dashboard")
 		}

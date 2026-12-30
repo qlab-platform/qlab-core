@@ -1,4 +1,4 @@
-package observability
+package prometheus
 
 import (
 	"slices"

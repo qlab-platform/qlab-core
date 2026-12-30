@@ -1,13 +1,18 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
+
+	"github.com/qlab-platform/qlab-core/internal/observability/logging"
+
+	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
+
 	"bytes"
 	"encoding/json"
 	"os"
 	"testing"
 
 	"github.com/qlab-platform/qlab-core/internal/environments"
-	"github.com/qlab-platform/qlab-core/internal/observability"
 )
 
 func checkManifest(t *testing.T, name string, v any) {
@@ -48,7 +53,7 @@ func TestManifestContracts(t *testing.T) {
 		}
 		checkManifest(t, tc.name, items)
 	}
-	checkManifest(t, "logs", observability.LogResources([]string{"acme", "demo"}))
-	checkManifest(t, "datasources", []M{observability.MetricsSource("qlab"), observability.MetricsSource("demo"), observability.LogSource("qlab"), observability.LogSource("demo")})
-	checkManifest(t, "policies", []any{environments.EditorPolicy("envs"), observability.AppMetricsIngress(), observability.AppMetricsEgress("demo"), observability.MetricsEgress(), observability.LogEgress()})
+	checkManifest(t, "logs", logging.LogResources([]string{"acme", "demo"}))
+	checkManifest(t, "datasources", []M{prometheus.MetricsSource("qlab"), prometheus.MetricsSource("demo"), logging.LogSource("qlab"), logging.LogSource("demo")})
+	checkManifest(t, "policies", []any{environments.EditorPolicy("envs"), discovery.AppMetricsIngress(), discovery.AppMetricsEgress("demo"), prometheus.MetricsEgress(), logging.LogEgress()})
 }

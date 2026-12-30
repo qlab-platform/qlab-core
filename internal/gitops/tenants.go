@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,7 +13,6 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/networking"
-	"github.com/qlab-platform/qlab-core/internal/observability"
 	"github.com/qlab-platform/qlab-core/internal/state"
 	"github.com/qlab-platform/qlab-core/internal/tenants"
 	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
@@ -40,7 +41,7 @@ func configureTenant(a repositoryAdmin, name string) error {
 	traefik["podSelector"] = M{"matchLabels": M{"app.kubernetes.io/name": "traefik"}}
 	pods := M{"matchExpressions": []M{{"key": "app", "operator": "Exists"}}}
 	pol := M{"podSelector": pods, "policyTypes": []string{"Ingress", "Egress"}, "ingress": []M{{"from": []M{traefik}, "ports": []M{{"port": "http", "protocol": "TCP"}}}}}
-	pol["ingress"] = append(pol["ingress"].([]M), observability.AppMetricsIngress())
+	pol["ingress"] = append(pol["ingress"].([]M), discovery.AppMetricsIngress())
 	if err := kubecli.Apply(networking.DNSPolicy(ns, pods)); err != nil {
 		return err
 	}

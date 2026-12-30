@@ -1,6 +1,10 @@
-package observability
+package collector
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/manifests"
+
+	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
+
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,7 +42,7 @@ func ServeMetrics(tenant string) error {
 	}
 	mux := http.NewServeMux()
 	if tenant == "qlab" {
-		mux.HandleFunc("GET /targets", appDiscovery(client, strings.Fields(os.Getenv("QLAB_TENANTS"))))
+		mux.HandleFunc("GET /targets", discovery.Handler(client, strings.Fields(os.Getenv("QLAB_TENANTS"))))
 	}
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
@@ -209,3 +213,5 @@ func formatNamespace(ns, text string) string {
 	}
 	return out.String()
 }
+
+const selfNS = manifests.SelfNS

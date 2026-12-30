@@ -1,6 +1,10 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
+
+	"github.com/qlab-platform/qlab-core/internal/observability/logging"
+
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -158,7 +162,7 @@ func (p *Platform) Services(resources applier, tenants []string) error {
 		Gateway:       func() error { return installEdge(resources, image, tenants) },
 		CheckGrafana:  grafana.Load,
 		Prometheus:    func() error { return installProm(resources, image, tenants) },
-		Logs:          func() error { return manifests.ApplyAll(resources, observability.LogResources(tenants)...) },
+		Logs:          func() error { return manifests.ApplyAll(resources, logging.LogResources(tenants)...) },
 		Notifications: func() error { return notifications.Install(resources, image) },
 		Grafana: func() error {
 			return grafana.Install(resources, image, dir, trust, ca, func() (string, error) { return token("reader", "read:repository") })
@@ -168,5 +172,5 @@ func (p *Platform) Services(resources applier, tenants []string) error {
 }
 
 func installProm(resources applier, image string, tenants []string) error {
-	return observability.InstallProm(resources, image, tenants, gateway.DeployedEdges(), notifications.Name)
+	return prometheus.InstallProm(resources, image, tenants, gateway.DeployedEdges(), notifications.Name)
 }

@@ -1,6 +1,8 @@
-package observability
+package prometheus
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
+
 	_ "embed"
 	"strings"
 
@@ -47,7 +49,7 @@ func InstallProm(resources manifests.Applier, image string, tenants, edges []str
 		}
 	}
 	cfg := "global:\n  scrape_interval: 30s\n  scrape_timeout: 10s\nscrape_configs:\n- job_name: kubernetes\n  static_configs:\n  - targets: ['127.0.0.1:9102']\n"
-	cfg += appScrape
+	cfg += discovery.Scrape
 	secretPath := "/var/run/secrets/kubernetes.io/serviceaccount"
 	volumes := []M{
 		{"name": "config", "configMap": M{"name": name}},
@@ -65,11 +67,9 @@ func InstallProm(resources manifests.Applier, image string, tenants, edges []str
 		"readinessProbe": M{"httpGet": M{"path": "/-/ready", "port": 9090}, "periodSeconds": 4}}
 	policy := manifests.Object("cilium.io/v2", "CiliumNetworkPolicy", selfNS, name, M{
 		"endpointSelector": M{"matchLabels": M{"app": name}},
-		"ingress":          []M{{"fromEndpoints": []M{{"matchLabels": M{"app": grafana}}}, "toPorts": []M{{"ports": []M{{"port": "9090", "protocol": "TCP"}}}}}},
+		"ingress":          []M{{"fromEndpoints": []M{{"matchLabels": M{"app": grafana}}, {"matchLabels": M{"app": notifyName}}}, "toPorts": []M{{"ports": []M{{"port": "9090", "protocol": "TCP"}}}}}},
 		"egress":           []M{{"toEntities": []string{"kube-apiserver", "host"}, "toPorts": []M{{"ports": []M{{"port": "6443", "protocol": "TCP"}}}}}},
 	})
-
-	policy["spec"].(M)["ingress"].([]M)[0]["fromEndpoints"] = []M{{"matchLabels": M{"app": grafana}}, {"matchLabels": M{"app": notifyName}}}
 	for i, edgeName := range edges {
 		ip, err := kubecli.Run(nil, "-n", selfNS, "get", "svc", edgeName, "-o", "jsonpath={.spec.clusterIP}")
 		if err != nil {
@@ -85,7 +85,7 @@ func InstallProm(resources manifests.Applier, image string, tenants, edges []str
 	files := M{"prometheus.yml": cfg + "rule_files: ['/config/alerts.yml']\n", "alerts.yml": securityRules}
 	spec := policy["spec"].(M)
 	for _, t := range tenants {
-		spec["egress"] = append(spec["egress"].([]M), AppMetricsEgress(t))
+		spec["egress"] = append(spec["egress"].([]M), discovery.AppMetricsEgress(t))
 	}
 	spec["ingress"] = append(spec["ingress"].([]M), proxyIngress())
 	service := manifests.Service(name, 9090, manifests.ServicePort("tenant", 8080))

@@ -1,6 +1,10 @@
-package observability
+package grafana
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
+
+	"github.com/qlab-platform/qlab-core/internal/observability/logging"
+
 	"sort"
 
 	"github.com/qlab-platform/qlab-core/internal/manifests"
@@ -42,10 +46,16 @@ func GrafanaResources(image, domain string, settings, syncData map[string][]byte
 	path := M{"path": "/", "pathType": "Prefix", "backend": M{"service": M{"name": grafana, "port": M{"number": 3000}}}}
 	ing := manifests.Object("networking.k8s.io/v1", "Ingress", selfNS, grafana, M{"ingressClassName": "traefik", "rules": []M{{"host": host, "http": M{"paths": []M{path}}}}, "tls": []M{{"hosts": []string{host}, "secretName": "grafana-tls"}}})
 	ing["metadata"].(M)["annotations"] = M{"traefik.ingress.kubernetes.io/router.entrypoints": "websecure", "traefik.ingress.kubernetes.io/router.tls": "true"}
-	policy := manifests.Policy(grafana, grafana, []manifests.IngressRule{manifests.FromTraefik(3000)}, []manifests.EgressRule{manifests.ToTraefik(), MetricsEgress(), manifests.ToDNS(), LogEgress()})
+	policy := manifests.Policy(grafana, grafana, []manifests.IngressRule{manifests.FromTraefik(3000)}, []manifests.EgressRule{manifests.ToTraefik(), prometheus.MetricsEgress(), manifests.ToDNS(), logging.LogEgress()})
 	return []M{policy, manifests.PVC(grafana), manifests.Service(grafana, 3000),
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": manifests.Meta("grafana-sync"), "data": syncData},
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": manifests.Meta("grafana-config"), "data": settings},
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": manifests.Meta("grafana-tls"), "type": "kubernetes.io/tls", "data": map[string][]byte{"tls.crt": cert, "tls.key": key}},
 		manifests.Deployment(grafana, 472, []M{main, sync}, volumes, M{"hostAliases": aliases}, []any{settings, syncData}), ing}
 }
+
+const selfNS = manifests.SelfNS
+
+type M = manifests.M
+
+const grafana = "grafana"

@@ -228,7 +228,7 @@ Grafana and one shared Prometheus run in `qlab-self`. Tenant data sources use pr
 
 Loki хранит данные на локальном PVC (запрос 1 GiB), там же Alloy сохраняет позиции чтения. Компактор удаляет данные старше 7 дней с задержкой. У local-path запрос объёма не гарантирует жёсткую квоту. Следите за свободным местом на узле. Установка рассчитана на один экземпляр без репликации. При простое сборщика короткоживущие поды могут исчезнуть до чтения.
 
-Будущую проверку JSON добавляйте в `loki.process "format"` в [pods.alloy](internal/observability/pods.alloy), сохраняя выбор тенанта по данным Kubernetes. Не используйте поля сообщения для маршрутизации между тенантами.
+Будущую проверку JSON добавляйте в `loki.process "format"` в [pods.alloy](internal/observability/logging/pods.alloy), сохраняя выбор тенанта по данным Kubernetes. Не используйте поля сообщения для маршрутизации между тенантами.
 
 ## QLab Gateway с ручным DNS
 
@@ -366,6 +366,6 @@ QLAB_FULL=1 QLAB_UPGRADE_FROM=/path/to/previous go test -tags multipass -count=1
 
 - Порядок запуска сервисов и остановку при первой ошибке задаёт [installer.Services](internal/installer/services.go). Зависимости передаются из [gitops](internal/gitops/install.go). Только успешная установка переходит к проверке готовности и очистке inventory.
 - Проверка PR находится в [gitops/approvals](internal/gitops/approvals/review.go). Для каждой требуемой роли нужен допуск на текущую ревизию. Правила членства и ролей находятся в [identity](internal/identity/permissions.go).
-- JSON дашбордов лежит в [observability/dashboards](internal/observability/dashboards). Для tenant-дашбордов заголовок задаёт [Overview](internal/observability/dashboard.go). Изменение встроенного шаблона не перезаписывает пользовательские правки в Grafana.
+- JSON дашбордов лежит в [observability/grafana/dashboards](internal/observability/grafana/dashboards). Для tenant-дашбордов заголовок задаёт [Overview](internal/observability/grafana/dashboard.go). Изменение встроенного шаблона не перезаписывает пользовательские правки в Grafana.
 - HTTP-интерфейс редактора находится в [environments/web](internal/environments/web), обработчик изменений в Git подключается снаружи. Управление ключами и синхронизация Secret находятся в [environments](internal/environments).
 - [Тест зависимостей](internal/architecture/boundaries_test.go) проверяет прямые импорты рабочего Go-кода. Подсистемы не импортируют GitOps, а Gateway, Environments и Observability не импортируют друг друга.
