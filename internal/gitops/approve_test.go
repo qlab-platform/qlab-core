@@ -71,7 +71,7 @@ func TestApproveAndMerge(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	s := envServer{api: api{Client: forgejo.Client{URL: srv.URL, HTTP: srv.Client(), Token: "test"}}, tenants: []string{"acme"}}
+	s := envServer{reviewer: reviewer{Client: forgejo.Client{URL: srv.URL, HTTP: srv.Client(), Token: "test"}}, tenants: []string{"acme"}}
 	in := edit{Tenant: "acme", Mode: "envs", App: "hello", Action: "approve", Base: base, Revision: base, PR: 8}
 	if _, err := s.handle("administrator", in); err != web.ErrConflict || len(comment) != 0 {
 		t.Fatal("stale approval", err)

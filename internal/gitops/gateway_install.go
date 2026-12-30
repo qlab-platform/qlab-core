@@ -18,7 +18,7 @@ import (
 
 const edgeRepo = "/repos/qlab/gateways"
 
-func (a api) writeNode(name string, n gateway.Node, remove bool) error {
+func (a edgeStore) writeNode(name string, n gateway.Node, remove bool) error {
 	var ref struct{ Commit struct{ ID string } }
 	if err := a.Call("GET", edgeRepo+"/branches/main", nil, &ref); err != nil {
 		return err
@@ -79,8 +79,8 @@ func Gateway(args []string) error {
 			if err != nil {
 				return gateway.Repository{}, err
 			}
-			nodes, err := a.nodes()
-			return gateway.Repository{Domain: strings.TrimPrefix(a.URL, "https://git."), Nodes: nodes, Write: a.writeNode}, err
+			nodes, err := edgeStore{a.Client}.nodes()
+			return gateway.Repository{Domain: strings.TrimPrefix(a.URL, "https://git."), Nodes: nodes, Write: edgeStore{a.Client}.writeNode}, err
 		},
 		Sync:                   syncGateway,
 		ConfigureNotifications: notifications.Configure,
@@ -107,7 +107,7 @@ func installEdge(resources applier, image string, names []string) error {
 			if err != nil {
 				return "", nil, err
 			}
-			nodes, err := a.nodes()
+			nodes, err := edgeStore{a.Client}.nodes()
 			return strings.TrimPrefix(a.URL, "https://git."), nodes, err
 		},
 		DeployController: func(trust map[string][]byte) error { return deployController(resources, image, names, trust) },

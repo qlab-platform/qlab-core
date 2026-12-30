@@ -14,14 +14,14 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/identity"
 )
 
-func (a api) ensure(path, post string, body M) error {
+func (a repositoryAdmin) ensure(path, post string, body M) error {
 	err := a.Call("GET", path, nil, nil)
 	if err == notFound {
 		return a.Call("POST", post, body, nil)
 	}
 	return err
 }
-func (a api) file(slug, name, content string) error {
+func (a repositoryAdmin) file(slug, name, content string) error {
 	path := "/repos/" + slug + "/contents/" + name
 	err := a.Call("GET", path, nil, nil)
 	if err == notFound {
@@ -29,7 +29,7 @@ func (a api) file(slug, name, content string) error {
 	}
 	return err
 }
-func (a api) org(org, team string, names []string) (string, error) {
+func (a repositoryAdmin) org(org, team string, names []string) (string, error) {
 	path := "/orgs/" + org
 	visibility := "private"
 	if org == "qlab" {
@@ -144,7 +144,7 @@ func (a api) org(org, team string, names []string) (string, error) {
 	return id, nil
 }
 
-func (a api) protect(slug, team string) error {
+func (a repositoryAdmin) protect(slug, team string) error {
 	path := "/repos/" + slug + "/branch_protections"
 	rule := M{"rule_name": "main", "enable_push": false, "enable_push_whitelist": false, "enable_merge_whitelist": true, "merge_whitelist_teams": []string{team}, "required_approvals": 0, "apply_to_admins": true}
 	if slug == "qlab/gateways" {
@@ -183,7 +183,7 @@ func directory() (Directory, error) {
 	return d, nil
 }
 
-func (a api) createRepos() error {
+func (a repositoryAdmin) createRepos() error {
 	d, err := directory()
 	if err != nil {
 		return err

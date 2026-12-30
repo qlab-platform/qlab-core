@@ -10,7 +10,7 @@ import (
 
 var tenantRepos = []string{"access", "deployments", "publications", "network"}
 
-func (a api) mainUsers(slug string) ([]byte, error) {
+func (a reviewer) mainUsers(slug string) ([]byte, error) {
 	var file struct {
 		Content []byte
 		Type    string
@@ -24,7 +24,7 @@ func (a api) mainUsers(slug string) ([]byte, error) {
 	return file.Content, nil
 }
 
-func (a api) globalUsers() (Directory, error) {
+func (a reviewer) globalUsers() (Directory, error) {
 	raw, err := a.mainUsers(repo)
 	if err != nil {
 		return Directory{}, err
@@ -33,7 +33,7 @@ func (a api) globalUsers() (Directory, error) {
 }
 
 // Read main at approval time. A stale Forgejo team cannot restore revoked access.
-func (a api) authorize(tenant, kind, user string) error {
+func (a reviewer) authorize(tenant, kind, user string) error {
 	if !identity.Login.MatchString(user) || strings.Contains(user, "..") || user == bot {
 		return errors.New("invalid approver")
 	}
@@ -61,7 +61,7 @@ func (a api) authorize(tenant, kind, user string) error {
 	return fmt.Errorf("no permission for %s/%s", tenant, kind)
 }
 
-func (a api) validateAccess(tenant, path string, before, after tree) error {
+func (a reviewer) validateAccess(tenant, path string, before, after tree) error {
 	const file = "users.yaml"
 	f, ok := after[file]
 	if !ok || f.SHA == before[file].SHA {

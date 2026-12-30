@@ -17,7 +17,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
-func configureTenant(a api, name string) error {
+func configureTenant(a repositoryAdmin, name string) error {
 	ns := "tenant-" + name
 	if err := kubecli.Apply(M{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns, "labels": M{"pod-security.kubernetes.io/enforce": "restricted", "pod-security.kubernetes.io/audit": "restricted", "pod-security.kubernetes.io/warn": "restricted"}}}); err != nil {
 		return err
@@ -88,7 +88,7 @@ func configureTenant(a api, name string) error {
 	return nil
 }
 
-func (a api) projectReaders(name string) error {
+func (a repositoryAdmin) projectReaders(name string) error {
 	path := "/orgs/" + name + "/teams"
 	var teams []struct {
 		Name, Permission string
@@ -119,7 +119,7 @@ func (a api) projectReaders(name string) error {
 	return fmt.Errorf("missing project-readers in %s", name)
 }
 
-func configureTenants(a api, extra string) ([]string, error) {
+func configureTenants(a repositoryAdmin, extra string) ([]string, error) {
 	path := dir + "/tenants"
 	raw, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {

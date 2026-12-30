@@ -34,25 +34,24 @@ func token(name, scopes string) (string, error) {
 	return strings.TrimSpace(string(b)), err
 }
 
-type api struct {
-	forgejo.Client
-	approvalKey string
-}
+type repositoryAdmin struct{ forgejo.Client }
+type reviewer struct{ forgejo.Client }
+type edgeStore struct{ forgejo.Client }
 
-func connect() (api, error) {
+func connect() (repositoryAdmin, error) {
 	ip, err := kubecli.Run(nil, "-n", "kube-system", "get", "svc", "traefik", "-o", "jsonpath={.spec.clusterIP}")
 	if err != nil {
-		return api{}, err
+		return repositoryAdmin{}, err
 	}
 	if err = state.Save(dir+"/traefik", ip); err != nil {
-		return api{}, err
+		return repositoryAdmin{}, err
 	}
-	a, err := connection("/etc/qlab/access.json", "/etc/qlab/access-ca.crt", string(ip))
+	a, err := forgejo.New("/etc/qlab/access.json", "/etc/qlab/access-ca.crt", string(ip))
 	if err != nil {
-		return a, err
+		return repositoryAdmin{a}, err
 	}
 	a.Token, err = token("owner", "write:organization,write:repository,read:user,write:issue")
-	return a, err
+	return repositoryAdmin{a}, err
 }
 
 func ensureBot() error {
@@ -74,8 +73,3 @@ func ensureBot() error {
 }
 
 var notFound = forgejo.NotFound
-
-func connection(config, cert, ip string) (api, error) {
-	c, err := forgejo.New(config, cert, ip)
-	return api{Client: c}, err
-}

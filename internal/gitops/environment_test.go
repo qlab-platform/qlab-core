@@ -98,7 +98,7 @@ func TestSopsIntegration(t *testing.T) {
 }
 
 func TestDeploymentApprovals(t *testing.T) {
-	a := api{}
+	a := reviewer{}
 	old := entry{SHA: "old"}
 	changed := entry{SHA: "new"}
 	const app = "apps/shop.yaml"

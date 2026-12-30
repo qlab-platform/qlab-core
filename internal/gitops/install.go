@@ -27,7 +27,7 @@ type standalone struct{}
 
 func (standalone) Apply(obj any) error { return kubecli.Apply(obj) }
 
-type Platform struct{ repo api }
+type Platform struct{ repo repositoryAdmin }
 
 func (p *Platform) Connect() error {
 	if err := ensureBot(); err != nil {
@@ -102,7 +102,7 @@ func (p *Platform) Services(resources applier, tenants []string) error {
 	if err := environments.EnsureSops(); err != nil {
 		return err
 	}
-	if err := environments.EnsureKeys(tenants, a.snapshot); err != nil {
+	if err := environments.EnsureKeys(tenants, reviewer{a.Client}.snapshot); err != nil {
 		return err
 	}
 	ca, err := certificates.LoadOrCreate(dir+"/apps-ca.json", "", nil)

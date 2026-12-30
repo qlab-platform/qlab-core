@@ -6,7 +6,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/environments"
 )
 
-func (a api) snapshot(tenant string) (string, tree, error) {
+func (a reviewer) snapshot(tenant string) (string, tree, error) {
 	path := "/repos/" + tenant + "/deployments"
 	var branch struct{ Commit struct{ ID string } }
 	if err := a.Call("GET", path+"/branches/main", nil, &branch); err != nil {
@@ -15,7 +15,7 @@ func (a api) snapshot(tenant string) (string, tree, error) {
 	files, err := a.Tree(path, branch.Commit.ID)
 	return branch.Commit.ID, files, err
 }
-func (a api) envFiles(tenant, app string, files tree) (environments.Variables, environments.Variables, error) {
+func (a reviewer) envFiles(tenant, app string, files tree) (environments.Variables, environments.Variables, error) {
 	if !label.MatchString(app) || files["apps/"+app+".yaml"].SHA == "" {
 		return nil, nil, errors.New("unknown app")
 	}

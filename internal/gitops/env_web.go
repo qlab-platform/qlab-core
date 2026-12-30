@@ -20,7 +20,7 @@ import (
 )
 
 type envServer struct {
-	api
+	reviewer
 	tenants []string
 }
 type edit = web.Edit
@@ -216,7 +216,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 	return s.createPR(in.Tenant, rev, title, changes)
 }
 
-func (a api) createPR(tenant, rev, title string, changes []M) (M, error) {
+func (a reviewer) createPR(tenant, rev, title string, changes []M) (M, error) {
 	path := "/repos/" + tenant + "/deployments"
 	branch := "qlab-" + strings.ToLower(rand.Text())
 	if err := a.Call("POST", path+"/branches", M{"old_ref_name": rev, "new_branch_name": branch}, nil); err != nil {

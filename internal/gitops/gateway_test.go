@@ -48,7 +48,7 @@ func TestGatewayAccess(t *testing.T) {
 	if roles = publicationRoles(before, tree{}); !slices.Equal(roles, []string{"domains"}) {
 		t.Fatal(roles)
 	}
-	a := api{Client: forgejo.Client{URL: "https://git.example.ru"}}
+	a := edgeStore{Client: forgejo.Client{URL: "https://git.example.ru"}}
 	if a.challenge("acme", "site.com") == a.challenge("demo", "site.com") {
 		t.Fatal("shared challenge")
 	}

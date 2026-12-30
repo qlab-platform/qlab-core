@@ -12,11 +12,11 @@ import (
 //go:embed wiki/*.md
 var pages embed.FS
 
-func (a api) wikiContent(raw []byte) []byte {
+func (a repositoryAdmin) wikiContent(raw []byte) []byte {
 	return []byte(strings.ReplaceAll(string(raw), "{{DOMAIN}}", strings.TrimPrefix(a.URL, "https://git.")))
 }
 
-func (a api) wiki() error {
+func (a repositoryAdmin) wiki() error {
 	root := "/repos/qlab/resources/wiki"
 	files, err := pages.ReadDir("wiki")
 	if err != nil {

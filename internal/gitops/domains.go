@@ -35,7 +35,7 @@ func publicationRoles(before, after tree) []string {
 	}
 	return roles
 }
-func (a api) challenge(tenant, z string) string {
+func (a edgeStore) challenge(tenant, z string) string {
 	return fmt.Sprintf("qlab-verify=%x", sha256.Sum256([]byte(a.URL+"/"+tenant+"/publications/"+z)))
 }
 func verifyZone(z, token string) bool {
@@ -56,7 +56,7 @@ func verifyZone(z, token string) bool {
 	}
 	return found
 }
-func (a api) checkDomains(tenant, path string, before, after tree, pr int) error {
+func (a edgeStore) checkDomains(tenant, path string, before, after tree, pr int) error {
 	base := strings.TrimPrefix(a.URL, "https://git.")
 	claims := map[string]bool{}
 	hosts := map[string]bool{}
@@ -122,7 +122,7 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 	return nil
 }
 
-func (a api) edgeSnapshot(slug string) (map[string][]byte, error) {
+func (a edgeStore) edgeSnapshot(slug string) (map[string][]byte, error) {
 	path := "/repos/" + slug
 	var ref struct{ Commit struct{ ID string } }
 	if err := a.Call("GET", path+"/branches/main", nil, &ref); err != nil {
@@ -145,7 +145,7 @@ func (a api) edgeSnapshot(slug string) (map[string][]byte, error) {
 	}
 	return out, nil
 }
-func (a api) nodes() (map[string]gateway.Node, error) {
+func (a edgeStore) nodes() (map[string]gateway.Node, error) {
 	files, err := a.edgeSnapshot("qlab/gateways")
 	if err != nil {
 		return nil, err

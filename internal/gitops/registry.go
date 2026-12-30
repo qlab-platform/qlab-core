@@ -14,7 +14,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
-func (a api) registry(tenant string) error {
+func (a repositoryAdmin) registry(tenant string) error {
 	org := "/orgs/" + tenant
 	var info struct{ Visibility string }
 	if err := a.Call("GET", org, nil, &info); err != nil {

@@ -20,7 +20,7 @@ import (
 type tree = forgejo.Tree
 type entry = forgejo.Entry
 
-func (a api) deployment(tenant, name string) (workloads.Deployment, error) {
+func (a reviewer) deployment(tenant, name string) (workloads.Deployment, error) {
 	var d workloads.Deployment
 	if !label.MatchString(name) {
 		return d, errors.New("invalid application")
@@ -36,7 +36,7 @@ func (a api) deployment(tenant, name string) (workloads.Deployment, error) {
 	return d, nil
 }
 
-func (a api) allowed(tenant, kind, name string, old, next []byte) error {
+func (a reviewer) allowed(tenant, kind, name string, old, next []byte) error {
 	denied := errors.New("invalid tenant configuration")
 	if next != nil {
 		if len(next) == 0 {
@@ -103,12 +103,12 @@ func (a api) allowed(tenant, kind, name string, old, next []byte) error {
 	}
 	return nil
 }
-func (a api) review(tenant, kind string, pr pull) error {
-	service := approvals.Service{Repository: a.Client, SigningKey: a.signingKey(), Authorize: a.authorize, Validate: a.validateReview}
+func (a reviewer) review(tenant, kind string, pr pull) error {
+	service := approvals.Service{Repository: a.Client, SigningKey: a.Token, Authorize: a.authorize, Validate: a.validateReview}
 	return service.Review(tenant, kind, pr)
 }
 
-func (a api) validateReview(tenant, kind, path string, pr pull, before, after tree) ([]string, error) {
+func (a reviewer) validateReview(tenant, kind, path string, pr pull, before, after tree) ([]string, error) {
 	var err error
 	// Compare complete snapshots, including both sides of any rename.
 	roles := []string{kind}
@@ -117,7 +117,7 @@ func (a api) validateReview(tenant, kind, path string, pr pull, before, after tr
 		if len(roles) == 0 {
 			return nil, errors.New("empty change")
 		}
-		if err = a.checkDomains(tenant, path, before, after, pr.Number); err != nil {
+		if err = (edgeStore{a.Client}).checkDomains(tenant, path, before, after, pr.Number); err != nil {
 			return nil, err
 		}
 	}
@@ -138,7 +138,7 @@ func (a api) validateReview(tenant, kind, path string, pr pull, before, after tr
 	}
 	return roles, nil
 }
-func (a api) validateChanges(tenant, kind, path string, before, after tree) error {
+func (a reviewer) validateChanges(tenant, kind, path string, before, after tree) error {
 	var err error
 	changed := 0
 	prefix := map[string]string{"deployments": "apps/", "publications": "routes/", "network": ""}[kind]
@@ -191,7 +191,7 @@ func (a api) validateChanges(tenant, kind, path string, before, after tree) erro
 	return nil
 }
 
-func (a api) poll(tenant, kind string) error {
+func (a reviewer) poll(tenant, kind string) error {
 	path := "/repos/" + tenant + "/" + kind
 	var prs []pull
 	if err := a.Call("GET", path+"/pulls?state=open&limit=50", nil, &prs); err != nil {
@@ -204,32 +204,32 @@ func (a api) poll(tenant, kind string) error {
 	}
 	return nil
 }
-func watcherAPI(credential string) (api, []string, error) {
+func watcherAPI(credential string) (reviewer, []string, error) {
 	dir := os.Getenv("CREDENTIALS_DIRECTORY")
 	if dir == "" {
-		return api{}, nil, errors.New("missing credentials")
+		return reviewer{}, nil, errors.New("missing credentials")
 	}
 	ip, err := os.ReadFile(dir + "/traefik")
 	if err != nil {
-		return api{}, nil, err
+		return reviewer{}, nil, err
 	}
-	a, err := connection(dir+"/access.json", dir+"/access-ca.crt", string(ip))
+	a, err := forgejo.New(dir+"/access.json", dir+"/access-ca.crt", string(ip))
 	if err != nil {
-		return api{}, nil, err
+		return reviewer{}, nil, err
 	}
 	token, err := os.ReadFile(dir + "/" + credential)
 	if err != nil {
-		return api{}, nil, err
+		return reviewer{}, nil, err
 	}
 	a.Token = strings.TrimSpace(string(token))
 	if a.Token == "" {
-		return api{}, nil, errors.New("empty Forgejo credential")
+		return reviewer{}, nil, errors.New("empty Forgejo credential")
 	}
 	tenants, err := os.ReadFile(dir + "/tenants")
 	if err != nil {
-		return api{}, nil, err
+		return reviewer{}, nil, err
 	}
-	return a, strings.Fields(string(tenants)), nil
+	return reviewer{a}, strings.Fields(string(tenants)), nil
 }
 func Watch() error {
 	a, tenants, err := watcherAPI("env-web")
@@ -263,7 +263,7 @@ func retireOwners() error {
 
 // Validate the complete resulting environment, including unchanged siblings.
 // Require independent role checks for mixed PRs and code using secrets.
-func (a api) deploymentRoles(tenant string, before, after tree) ([]string, error) {
+func (a reviewer) deploymentRoles(tenant string, before, after tree) ([]string, error) {
 	var apps, envs bool
 	targets := map[string]bool{}
 	for k := range before {
@@ -320,15 +320,9 @@ func (a api) deploymentRoles(tenant string, before, after tree) ([]string, error
 
 type pull = approvals.Pull
 
-func (a api) signingKey() string {
-	if a.approvalKey != "" {
-		return a.approvalKey
-	}
-	return a.Token
+func (a reviewer) approvalBody(tenant string, pr pull, user string) string {
+	return approvals.Body(a.Token, tenant, pr, user)
 }
-func (a api) approvalBody(tenant string, pr pull, user string) string {
-	return approvals.Body(a.signingKey(), tenant, pr, user)
-}
-func (a api) webApprover(tenant string, pr pull, body string) string {
-	return approvals.Approver(a.signingKey(), tenant, pr, body)
+func (a reviewer) webApprover(tenant string, pr pull, body string) string {
+	return approvals.Approver(a.Token, tenant, pr, body)
 }

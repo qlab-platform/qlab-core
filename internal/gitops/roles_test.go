@@ -31,11 +31,11 @@ func TestDeploymentMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, next := range [][]byte{nil, old} {
-		if (api{}).allowed("acme", "deployments", "shop", old, next) == nil {
+		if (reviewer{}).allowed("acme", "deployments", "shop", old, next) == nil {
 			t.Fatal("accepted deletion or obsolete owners")
 		}
 	}
-	if err := (api{}).allowed("acme", "deployments", "shop", old, raw); err != nil {
+	if err := (reviewer{}).allowed("acme", "deployments", "shop", old, raw); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -99,7 +99,7 @@ func TestAccessReview(t *testing.T) {
 			pr.Base.Ref = "main"
 			pr.Head.Repo.ID = 1
 			pr.Base.Repo.ID = 1
-			err := (api{Client: forgejo.Client{URL: srv.URL, HTTP: srv.Client()}}).review("acme", tc.kind, pr)
+			err := (reviewer{Client: forgejo.Client{URL: srv.URL, HTTP: srv.Client()}}).review("acme", tc.kind, pr)
 			if (err == nil) != tc.want || (len(merged) > 0) != tc.want {
 				t.Fatalf("merge=%v err=%v", len(merged), err)
 			}
@@ -123,7 +123,7 @@ func TestEnvironmentPermissions(t *testing.T) {
 				http.NotFound(w, r)
 			}
 		}))
-		a := api{Client: forgejo.Client{URL: srv.URL, HTTP: srv.Client()}}
+		a := reviewer{Client: forgejo.Client{URL: srv.URL, HTTP: srv.Client()}}
 		if (a.authorize("acme", "envs", "administrator") == nil) != (role == "envs") {
 			t.Error(role)
 		}
@@ -132,7 +132,7 @@ func TestEnvironmentPermissions(t *testing.T) {
 }
 
 func TestWebApproval(t *testing.T) {
-	a := api{Client: forgejo.Client{Token: "fixture"}}
+	a := reviewer{Client: forgejo.Client{Token: "fixture"}}
 	p := pull{Number: 8}
 	p.Head.SHA = strings.Repeat("a", 40)
 	p.Base.SHA = strings.Repeat("b", 40)

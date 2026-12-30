@@ -9,7 +9,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
-func (a api) exposure(tenant, kind string, after tree) error {
+func (a reviewer) exposure(tenant, kind string, after tree) error {
 	var public []string
 	var rules []networking.Rules
 	for _, k := range []string{"network", "publications"} {

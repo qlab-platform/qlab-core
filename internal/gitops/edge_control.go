@@ -21,7 +21,7 @@ func ControlEdge() error {
 		return err
 	}
 	domain := strings.TrimPrefix(a.URL, "https://git.")
-	return gateway.Control(selfNS, heartbeat, a.nodes, func() (map[string]gateway.Target, error) { return gatewayRoutes(domain, a, tenants) })
+	return gateway.Control(selfNS, heartbeat, edgeStore{a.Client}.nodes, func() (map[string]gateway.Target, error) { return gatewayRoutes(domain, edgeStore{a.Client}, tenants) })
 }
 
 func deployController(resources applier, image string, names []string, trust map[string][]byte) error {
@@ -49,7 +49,7 @@ func deployController(resources applier, image string, names []string, trust map
 	return err
 }
 
-func gatewayRoutes(base string, a api, tenants []string) (map[string]gateway.Target, error) {
+func gatewayRoutes(base string, a edgeStore, tenants []string) (map[string]gateway.Target, error) {
 
 	out := map[string]gateway.Target{}
 	for _, prefix := range []string{"git.", "auth.", "grafana.self.", "envs.self."} {
