@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/certificates"
+
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -23,7 +25,7 @@ func persisted(name string) ([]byte, error) {
 	return b, err
 }
 
-func installMonitoring(resources applier, image string, tenants []string, editor map[string][]byte, ca keyPair) error {
+func installMonitoring(resources applier, image string, tenants []string, editor map[string][]byte, ca certificates.Pair) error {
 	var state struct{ Domain, GrafanaClient string }
 	raw, err := os.ReadFile("/etc/qlab/access.json")
 	if err != nil {
@@ -42,7 +44,7 @@ func installMonitoring(resources applier, image string, tenants []string, editor
 		return err
 	}
 	host := "grafana.self." + state.Domain
-	edge, err := getPair(dir+"/grafana-tls.json", host, &ca)
+	edge, err := certificates.LoadOrCreate(dir+"/grafana-tls.json", host, &ca)
 	if err != nil {
 		return err
 	}

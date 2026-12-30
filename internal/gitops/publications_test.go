@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/certificates"
+
 	"crypto/x509"
 	"encoding/pem"
 	"net/http"
@@ -76,11 +78,11 @@ func TestPublicationAccess(t *testing.T) {
 }
 func TestTenantCert(t *testing.T) {
 	dir := t.TempDir()
-	ca, err := getPair(dir+"/ca", "", nil)
+	ca, err := certificates.LoadOrCreate(dir+"/ca", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pair, err := getPair(dir+"/leaf", "*.acme.apps.lab.test", &ca)
+	pair, err := certificates.LoadOrCreate(dir+"/leaf", "*.acme.apps.lab.test", &ca)
 	if err != nil {
 		t.Fatal(err)
 	}

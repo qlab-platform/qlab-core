@@ -1,6 +1,10 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/registry"
+
+	"github.com/qlab-platform/qlab-core/internal/certificates"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,7 +42,7 @@ func installPlatform(extra string, resources applier) error {
 	if err != nil {
 		return err
 	}
-	if err = registryNode(strings.TrimPrefix(a.url, "https://")); err != nil {
+	if err = registry.ConfigureNode(strings.TrimPrefix(a.url, "https://"), dir); err != nil {
 		return err
 	}
 	// Endpoints may lag behind the Deployment rollout at Traefik.
@@ -130,15 +134,15 @@ func installServices(resources applier, a api, tenants []string) error {
 			return err
 		}
 	}
-	ca, err := getPair(dir+"/apps-ca.json", "", nil)
+	ca, err := certificates.LoadOrCreate(dir+"/apps-ca.json", "", nil)
 	if err != nil {
 		return err
 	}
-	pair, err := getPair(dir+"/env-tls.json", editorHost(a.url), &ca)
+	pair, err := certificates.LoadOrCreate(dir+"/env-tls.json", editorHost(a.url), &ca)
 	if err != nil {
 		return err
 	}
-	edge, err := getPair(dir+"/env-ingress.json", editorHost(a.url), &ca)
+	edge, err := certificates.LoadOrCreate(dir+"/env-ingress.json", editorHost(a.url), &ca)
 	if err != nil {
 		return err
 	}

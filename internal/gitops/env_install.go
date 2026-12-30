@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/certificates"
+
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -51,7 +53,7 @@ func editorHost(url string) string {
 const selfNS = manifests.SelfNS
 const editorName = "qlab-envs"
 
-func deployEditor(resources applier, a api, image string, data map[string][]byte, ca []byte, pair, edge keyPair) error {
+func deployEditor(resources applier, a api, image string, data map[string][]byte, ca []byte, pair, edge certificates.Pair) error {
 	const ns = selfNS
 	const name = editorName
 	host := editorHost(a.url)
