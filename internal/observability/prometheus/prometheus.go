@@ -65,11 +65,7 @@ func InstallProm(resources manifests.Applier, image string, tenants, edges []str
 		"args":           []string{"--config.file=/config/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=7d", "--storage.tsdb.retention.size=512MB", "--query.max-concurrency=4"},
 		"volumeMounts":   []M{{"name": "config", "mountPath": "/config", "readOnly": true}, {"name": "data", "mountPath": "/prometheus"}},
 		"readinessProbe": M{"httpGet": M{"path": "/-/ready", "port": 9090}, "periodSeconds": 4}}
-	policy := manifests.Object("cilium.io/v2", "CiliumNetworkPolicy", selfNS, name, M{
-		"endpointSelector": M{"matchLabels": M{"app": name}},
-		"ingress":          []M{{"fromEndpoints": []M{{"matchLabels": M{"app": grafana}}, {"matchLabels": M{"app": notifyName}}}, "toPorts": []M{{"ports": []M{{"port": "9090", "protocol": "TCP"}}}}}},
-		"egress":           []M{{"toEntities": []string{"kube-apiserver", "host"}, "toPorts": []M{{"ports": []M{{"port": "6443", "protocol": "TCP"}}}}}},
-	})
+	egress := []M{{"toEntities": []string{"kube-apiserver", "host"}, "toPorts": []M{{"ports": []M{{"port": "6443", "protocol": "TCP"}}}}}}
 	for i, edgeName := range edges {
 		ip, err := kubecli.Run(nil, "-n", selfNS, "get", "svc", edgeName, "-o", "jsonpath={.spec.clusterIP}")
 		if err != nil {
@@ -79,15 +75,18 @@ func InstallProm(resources manifests.Applier, image string, tenants, edges []str
 			cfg += "- job_name: gateway\n  static_configs:\n"
 		}
 		cfg += "  - targets: ['" + string(ip) + ":9103']\n"
-		spec := policy["spec"].(M)
-		spec["egress"] = append(spec["egress"].([]M), M{"toEndpoints": []M{{"matchLabels": M{"app": edgeName}}}, "toPorts": []M{{"ports": []M{{"port": "9103", "protocol": "TCP"}}}}})
+		egress = append(egress, M{"toEndpoints": []M{{"matchLabels": M{"app": edgeName}}}, "toPorts": []M{{"ports": []M{{"port": "9103", "protocol": "TCP"}}}}})
 	}
 	files := map[string]string{"prometheus.yml": cfg + "rule_files: ['/config/alerts.yml']\n", "alerts.yml": securityRules}
-	spec := policy["spec"].(M)
 	for _, t := range tenants {
-		spec["egress"] = append(spec["egress"].([]M), discovery.AppMetricsEgress(t))
+		egress = append(egress, discovery.AppMetricsEgress(t))
 	}
-	spec["ingress"] = append(spec["ingress"].([]M), proxyIngress())
+	policy := manifests.Object("cilium.io/v2", "CiliumNetworkPolicy", selfNS, name, M{
+		"endpointSelector": M{"matchLabels": M{"app": name}},
+		"ingress":          []M{{"fromEndpoints": []M{{"matchLabels": M{"app": grafana}}, {"matchLabels": M{"app": notifyName}}}, "toPorts": []M{{"ports": []M{{"port": "9090", "protocol": "TCP"}}}}}, proxyIngress()},
+		"egress":           egress,
+	})
+
 	service := manifests.Service(name, 9090, manifests.ServicePort("tenant", 8080))
 	return manifests.ApplyAll(resources, policy, manifests.PVC(name), service, M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": manifests.Meta(name), "data": files}, manifests.Deployment(name, 65534, []M{prom, exporter, metricsProxy()}, volumes, M{"serviceAccountName": name}, files))
 }

@@ -1,0 +1,1230 @@
+[
+  {
+    "apiVersion": "v1",
+    "automountServiceAccountToken": false,
+    "kind": "ServiceAccount",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "qlab-self"
+    }
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "ClusterRole",
+    "metadata": {
+      "name": "qlab-node-metrics"
+    },
+    "rules": [
+      {
+        "apiGroups": [
+          "",
+          "metrics.k8s.io"
+        ],
+        "resources": [
+          "nodes"
+        ],
+        "verbs": [
+          "list"
+        ]
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "ClusterRoleBinding",
+    "metadata": {
+      "name": "qlab-node-metrics"
+    },
+    "roleRef": {
+      "apiGroup": "rbac.authorization.k8s.io",
+      "kind": "ClusterRole",
+      "name": "qlab-node-metrics"
+    },
+    "subjects": [
+      {
+        "kind": "ServiceAccount",
+        "name": "prom-qlab",
+        "namespace": "qlab-self"
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "Role",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "qlab-self"
+    },
+    "rules": [
+      {
+        "apiGroups": [
+          ""
+        ],
+        "resources": [
+          "pods"
+        ],
+        "verbs": [
+          "list"
+        ]
+      },
+      {
+        "apiGroups": [
+          "metrics.k8s.io"
+        ],
+        "resources": [
+          "pods"
+        ],
+        "verbs": [
+          "list"
+        ]
+      },
+      {
+        "apiGroups": [
+          "apps"
+        ],
+        "resources": [
+          "deployments"
+        ],
+        "verbs": [
+          "list"
+        ]
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "RoleBinding",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "qlab-self"
+    },
+    "roleRef": {
+      "apiGroup": "rbac.authorization.k8s.io",
+      "kind": "Role",
+      "name": "prom-qlab"
+    },
+    "subjects": [
+      {
+        "kind": "ServiceAccount",
+        "name": "prom-qlab",
+        "namespace": "qlab-self"
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "Role",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "tenant-demo"
+    },
+    "rules": [
+      {
+        "apiGroups": [
+          ""
+        ],
+        "resources": [
+          "pods"
+        ],
+        "verbs": [
+          "list"
+        ]
+      },
+      {
+        "apiGroups": [
+          "metrics.k8s.io"
+        ],
+        "resources": [
+          "pods"
+        ],
+        "verbs": [
+          "list"
+        ]
+      },
+      {
+        "apiGroups": [
+          "apps"
+        ],
+        "resources": [
+          "deployments"
+        ],
+        "verbs": [
+          "list"
+        ]
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "RoleBinding",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "tenant-demo"
+    },
+    "roleRef": {
+      "apiGroup": "rbac.authorization.k8s.io",
+      "kind": "Role",
+      "name": "prom-qlab"
+    },
+    "subjects": [
+      {
+        "kind": "ServiceAccount",
+        "name": "prom-qlab",
+        "namespace": "qlab-self"
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "Role",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "tenant-acme"
+    },
+    "rules": [
+      {
+        "apiGroups": [
+          ""
+        ],
+        "resources": [
+          "pods"
+        ],
+        "verbs": [
+          "list"
+        ]
+      },
+      {
+        "apiGroups": [
+          "metrics.k8s.io"
+        ],
+        "resources": [
+          "pods"
+        ],
+        "verbs": [
+          "list"
+        ]
+      },
+      {
+        "apiGroups": [
+          "apps"
+        ],
+        "resources": [
+          "deployments"
+        ],
+        "verbs": [
+          "list"
+        ]
+      }
+    ]
+  },
+  {
+    "apiVersion": "rbac.authorization.k8s.io/v1",
+    "kind": "RoleBinding",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "tenant-acme"
+    },
+    "roleRef": {
+      "apiGroup": "rbac.authorization.k8s.io",
+      "kind": "Role",
+      "name": "prom-qlab"
+    },
+    "subjects": [
+      {
+        "kind": "ServiceAccount",
+        "name": "prom-qlab",
+        "namespace": "qlab-self"
+      }
+    ]
+  },
+  {
+    "apiVersion": "cilium.io/v2",
+    "kind": "CiliumNetworkPolicy",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "egress": [
+        {
+          "toEntities": [
+            "kube-apiserver",
+            "host"
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "6443",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "toEndpoints": [
+            {
+              "matchExpressions": [
+                {
+                  "key": "app",
+                  "operator": "Exists"
+                }
+              ],
+              "matchLabels": {
+                "k8s:io.kubernetes.pod.namespace": "tenant-demo"
+              }
+            }
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "metrics",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "toEndpoints": [
+            {
+              "matchExpressions": [
+                {
+                  "key": "app",
+                  "operator": "Exists"
+                }
+              ],
+              "matchLabels": {
+                "k8s:io.kubernetes.pod.namespace": "tenant-acme"
+              }
+            }
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "metrics",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "endpointSelector": {
+        "matchLabels": {
+          "app": "prom-qlab"
+        }
+      },
+      "ingress": [
+        {
+          "fromEndpoints": [
+            {
+              "matchLabels": {
+                "app": "grafana"
+              }
+            },
+            {
+              "matchLabels": {
+                "app": "qlab-telegram"
+              }
+            }
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "9090",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "fromEndpoints": [
+            {
+              "matchLabels": {
+                "app": "grafana"
+              }
+            }
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "8080",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "kind": "PersistentVolumeClaim",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "accessModes": [
+        "ReadWriteOnce"
+      ],
+      "resources": {
+        "requests": {
+          "storage": "1Gi"
+        }
+      },
+      "storageClassName": "local-path"
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "ports": [
+        {
+          "name": "http",
+          "port": 9090,
+          "targetPort": 9090
+        },
+        {
+          "name": "tenant",
+          "port": 8080,
+          "targetPort": 8080
+        }
+      ],
+      "selector": {
+        "app": "prom-qlab"
+      }
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "data": {
+      "alerts.yml": "groups:\n- name: qlab-security\n  interval: 30s\n  rules:\n  - alert: GatewayDown\n    expr: qlab_gateway_up == 0 or up{job=\"gateway\"} == 0\n    for: 2m\n    labels: {severity: critical}\n  - alert: GatewayHTTPSDown\n    expr: qlab_gateway_https_up == 0\n    for: 2m\n    labels: {severity: critical}\n  - alert: WireGuardStale\n    expr: time() - qlab_gateway_last_handshake_time_sec \u003e 200\n    for: 1m\n    labels: {severity: critical}\n  - alert: GatewaySSHFailures\n    expr: qlab_gateway_ssh_failed \u003e= 10\n    labels: {severity: warning}\n  - alert: GatewaySSHLogin\n    expr: qlab_gateway_ssh_accepted \u003e 0\n    labels: {severity: info}\n  - alert: AutheliaLoginFailures\n    expr: increase(qlab_gateway_auth_failed_total[5m]) \u003e 10\n    labels: {severity: warning}\n  - alert: GatewayRejected\n    expr: increase(qlab_gateway_rejected_total[5m]) \u003e 200 or increase(qlab_gateway_limited_total[5m]) \u003e 30\n    labels: {severity: warning}\n  - alert: GatewayCertificateExpiry\n    expr: qlab_gateway_cert_expiry_seconds - time() \u003c 1209600\n    labels: {severity: critical}\n  - alert: GatewayConfigurationChanged\n    expr: increase(qlab_gateway_policy_changes_total[10m]) \u003e 0\n    labels: {severity: info}\n  - alert: GatewayHighTraffic\n    expr: rate(qlab_gateway_rx_bytes[5m]) \u003e 12500000 or rate(qlab_gateway_tx_bytes[5m]) \u003e 12500000\n    for: 5m\n    labels: {severity: warning}\n  - alert: GatewayLowDisk\n    expr: qlab_gateway_disk_free / qlab_gateway_disk_total \u003c 0.1\n    for: 5m\n    labels: {severity: warning}\n  - alert: QLabSelfUnavailable\n    expr: qlab_self_replicas_desired \u003e qlab_self_replicas_ready\n    for: 3m\n    labels: {severity: critical}\n  - alert: QLabSelfMetricsMissing\n    expr: absent(qlab_self_metrics_available) or qlab_self_metrics_available == 0\n    for: 3m\n    labels: {severity: warning}\n  - alert: QLabSelfHighMemory\n    expr: sum by(app)(qlab_self_memory_bytes) / (sum by(app)(qlab_self_limits_memory_bytes) \u003e 0) \u003e 0.9\n    for: 5m\n    labels: {severity: warning}\n  - alert: QLabSelfHighCPU\n    expr: sum by(app)(qlab_self_cpu_cores) / (sum by(app)(qlab_self_limits_cpu_cores) \u003e 0) \u003e 0.9\n    for: 5m\n    labels: {severity: warning}\n  - alert: GatewayLatencyHigh\n    expr: qlab_gateway_rtt_seconds \u003e 0.4\n    for: 5m\n    labels: {severity: warning}\n  - alert: HostMetricsStale\n    expr: absent(qlab_host_timestamp_seconds) or time() - qlab_host_timestamp_seconds \u003e 240\n    for: 3m\n    labels: {severity: warning}\n  - alert: HostLowDisk\n    expr: qlab_host_available_bytes / qlab_host_disk_bytes \u003c 0.15\n    for: 5m\n    labels: {severity: critical}\n  - alert: HostLowMemory\n    expr: qlab_host_memory_available_bytes / qlab_cluster_memory_capacity \u003c 0.08\n    for: 5m\n    labels: {severity: warning}\n  - alert: HostHighCPU\n    expr: qlab_cluster_cpu_cores / qlab_cluster_cpu_capacity \u003e 0.95\n    for: 10m\n    labels: {severity: warning}\n  - alert: HostOverheating\n    expr: qlab_host_temperature_celsius \u003e 85\n    for: 2m\n    labels: {severity: critical}\n  - alert: HostOnBattery\n    expr: qlab_host_discharging == 1\n    for: 2m\n    labels: {severity: warning}\n  - alert: HostLowBattery\n    expr: qlab_host_battery_percent \u003c 20 and on(battery) qlab_host_discharging == 1\n    for: 1m\n    labels: {severity: critical}\n  - alert: HostProtectionMissing\n    expr: qlab_host_firewall_ok == 0 or qlab_host_audit_ok == 0\n    for: 2m\n    labels: {severity: critical}\n  - alert: HostBackupOverdue\n    expr: time() - qlab_host_backup_seconds \u003e 129600\n    for: 15m\n    labels: {severity: critical}\n",
+      "prometheus.yml": "global:\n  scrape_interval: 30s\n  scrape_timeout: 10s\nscrape_configs:\n- job_name: kubernetes\n  static_configs:\n  - targets: ['127.0.0.1:9102']\n- job_name: applications\n  http_sd_configs:\n  - url: http://127.0.0.1:9102/targets\n    refresh_interval: 30s\n  follow_redirects: false\n  honor_labels: false\n  honor_timestamps: false\n  body_size_limit: 2MB\n  sample_limit: 2000\n  label_limit: 40\n  label_value_length_limit: 512\n  metric_relabel_configs:\n  - source_labels: [__name__]\n    regex: 'qlab_.*|ALERTS.*|up|scrape_.*'\n    action: drop\nrule_files: ['/config/alerts.yml']\n"
+    },
+    "kind": "ConfigMap",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "qlab-self"
+    }
+  },
+  {
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+      "name": "prom-qlab",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "replicas": 1,
+      "revisionHistoryLimit": 1,
+      "selector": {
+        "matchLabels": {
+          "app": "prom-qlab"
+        }
+      },
+      "strategy": {
+        "type": "Recreate"
+      },
+      "template": {
+        "metadata": {
+          "annotations": {
+            "qlab/config": "ec3125a222e15ed9945a51851841519d0197a63e8245e61f0f6f01b5066ddb86"
+          },
+          "labels": {
+            "app": "prom-qlab"
+          }
+        },
+        "spec": {
+          "automountServiceAccountToken": false,
+          "containers": [
+            {
+              "args": [
+                "--config.file=/config/prometheus.yml",
+                "--storage.tsdb.path=/prometheus",
+                "--storage.tsdb.retention.time=7d",
+                "--storage.tsdb.retention.size=512MB",
+                "--query.max-concurrency=4"
+              ],
+              "image": "docker.io/prom/prometheus:v3.17.0",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "prometheus",
+              "readinessProbe": {
+                "httpGet": {
+                  "path": "/-/ready",
+                  "port": 9090
+                },
+                "periodSeconds": 4
+              },
+              "resources": {
+                "limits": {
+                  "cpu": "1",
+                  "memory": "384Mi"
+                },
+                "requests": {
+                  "cpu": "20m",
+                  "memory": "48Mi"
+                }
+              },
+              "securityContext": {
+                "allowPrivilegeEscalation": false,
+                "capabilities": {
+                  "drop": [
+                    "ALL"
+                  ]
+                },
+                "readOnlyRootFilesystem": true
+              },
+              "volumeMounts": [
+                {
+                  "mountPath": "/config",
+                  "name": "config",
+                  "readOnly": true
+                },
+                {
+                  "mountPath": "/prometheus",
+                  "name": "data"
+                }
+              ]
+            },
+            {
+              "command": [
+                "/opt/qlab/gitops",
+                "tenant-metrics",
+                "qlab"
+              ],
+              "env": [
+                {
+                  "name": "QLAB_TENANTS",
+                  "value": "demo acme"
+                }
+              ],
+              "image": "fixture",
+              "imagePullPolicy": "Never",
+              "name": "collector",
+              "resources": {
+                "limits": {
+                  "cpu": "1",
+                  "memory": "192Mi"
+                },
+                "requests": {
+                  "cpu": "20m",
+                  "memory": "48Mi"
+                }
+              },
+              "securityContext": {
+                "allowPrivilegeEscalation": false,
+                "capabilities": {
+                  "drop": [
+                    "ALL"
+                  ]
+                },
+                "readOnlyRootFilesystem": true
+              },
+              "volumeMounts": [
+                {
+                  "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                  "name": "token",
+                  "readOnly": true
+                },
+                {
+                  "mountPath": "/run/qlab-host",
+                  "name": "host-stats",
+                  "readOnly": true
+                }
+              ]
+            },
+            {
+              "args": [
+                "-insecure-listen-address=:8080",
+                "-upstream=http://127.0.0.1:9090",
+                "-label=tenant",
+                "-header-name=X-QLab-Tenant",
+                "-enable-label-apis",
+                "-error-on-replace"
+              ],
+              "image": "quay.io/prometheuscommunity/prom-label-proxy:v0.16.2",
+              "name": "tenant-proxy",
+              "readinessProbe": {
+                "periodSeconds": 4,
+                "tcpSocket": {
+                  "port": 8080
+                }
+              },
+              "resources": {
+                "limits": {
+                  "cpu": "1",
+                  "memory": "128Mi"
+                },
+                "requests": {
+                  "cpu": "20m",
+                  "memory": "48Mi"
+                }
+              },
+              "securityContext": {
+                "allowPrivilegeEscalation": false,
+                "capabilities": {
+                  "drop": [
+                    "ALL"
+                  ]
+                },
+                "readOnlyRootFilesystem": true
+              }
+            }
+          ],
+          "enableServiceLinks": false,
+          "securityContext": {
+            "fsGroup": 65534,
+            "runAsGroup": 65534,
+            "runAsNonRoot": true,
+            "runAsUser": 65534,
+            "seccompProfile": {
+              "type": "RuntimeDefault"
+            }
+          },
+          "serviceAccountName": "prom-qlab",
+          "volumes": [
+            {
+              "configMap": {
+                "name": "prom-qlab"
+              },
+              "name": "config"
+            },
+            {
+              "name": "data",
+              "persistentVolumeClaim": {
+                "claimName": "prom-qlab"
+              }
+            },
+            {
+              "name": "token",
+              "projected": {
+                "sources": [
+                  {
+                    "serviceAccountToken": {
+                      "expirationSeconds": 3600,
+                      "path": "token"
+                    }
+                  },
+                  {
+                    "configMap": {
+                      "items": [
+                        {
+                          "key": "ca.crt",
+                          "path": "ca.crt"
+                        }
+                      ],
+                      "name": "kube-root-ca.crt"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "configMap": {
+                "name": "qlab-host",
+                "optional": true
+              },
+              "name": "host-stats"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "networking.k8s.io/v1",
+    "kind": "NetworkPolicy",
+    "metadata": {
+      "name": "grafana",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 8443
+            },
+            {
+              "port": 443
+            }
+          ],
+          "to": [
+            {
+              "namespaceSelector": {
+                "matchLabels": {
+                  "kubernetes.io/metadata.name": "kube-system"
+                }
+              },
+              "podSelector": {
+                "matchLabels": {
+                  "app.kubernetes.io/name": "traefik"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ports": [
+            {
+              "port": 9090
+            },
+            {
+              "port": 8080
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "app": "prom-qlab"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ports": [
+            {
+              "port": 53,
+              "protocol": "UDP"
+            },
+            {
+              "port": 53,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "namespaceSelector": {
+                "matchLabels": {
+                  "kubernetes.io/metadata.name": "kube-system"
+                }
+              },
+              "podSelector": {
+                "matchLabels": {
+                  "k8s-app": "kube-dns"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ports": [
+            {
+              "port": 3100
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "app": "qlab-logs"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "ingress": [
+        {
+          "from": [
+            {
+              "namespaceSelector": {
+                "matchLabels": {
+                  "kubernetes.io/metadata.name": "kube-system"
+                }
+              },
+              "podSelector": {
+                "matchLabels": {
+                  "app.kubernetes.io/name": "traefik"
+                }
+              }
+            }
+          ],
+          "ports": [
+            {
+              "port": 3000
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "app": "grafana"
+        }
+      },
+      "policyTypes": [
+        "Ingress",
+        "Egress"
+      ]
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "kind": "PersistentVolumeClaim",
+    "metadata": {
+      "name": "grafana",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "accessModes": [
+        "ReadWriteOnce"
+      ],
+      "resources": {
+        "requests": {
+          "storage": "1Gi"
+        }
+      },
+      "storageClassName": "local-path"
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "grafana",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "ports": [
+        {
+          "name": "http",
+          "port": 3000,
+          "targetPort": 3000
+        }
+      ],
+      "selector": {
+        "app": "grafana"
+      }
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "data": null,
+    "kind": "Secret",
+    "metadata": {
+      "name": "grafana-sync",
+      "namespace": "qlab-self"
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "data": null,
+    "kind": "Secret",
+    "metadata": {
+      "name": "grafana-config",
+      "namespace": "qlab-self"
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "data": {
+      "tls.crt": null,
+      "tls.key": null
+    },
+    "kind": "Secret",
+    "metadata": {
+      "name": "grafana-tls",
+      "namespace": "qlab-self"
+    },
+    "type": "kubernetes.io/tls"
+  },
+  {
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+      "name": "grafana",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "replicas": 1,
+      "revisionHistoryLimit": 1,
+      "selector": {
+        "matchLabels": {
+          "app": "grafana"
+        }
+      },
+      "strategy": {
+        "type": "Recreate"
+      },
+      "template": {
+        "metadata": {
+          "annotations": {
+            "qlab/config": "95cb9b4f84ceff132cc7a875d8c192bf4997016a939ee64141c1fd628c0e8738"
+          },
+          "labels": {
+            "app": "grafana"
+          }
+        },
+        "spec": {
+          "automountServiceAccountToken": false,
+          "containers": [
+            {
+              "env": [
+                {
+                  "name": "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES",
+                  "value": "false"
+                },
+                {
+                  "name": "GF_ANALYTICS_CHECK_FOR_UPDATES",
+                  "value": "false"
+                },
+                {
+                  "name": "GF_ANALYTICS_REPORTING_ENABLED",
+                  "value": "false"
+                },
+                {
+                  "name": "GF_AUTH_ANONYMOUS_ENABLED",
+                  "value": "false"
+                },
+                {
+                  "name": "GF_AUTH_DISABLE_LOGIN_FORM",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_API_URL",
+                  "value": "https://auth.lab.test/api/oidc/userinfo"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_AUTH_STYLE",
+                  "value": "InHeader"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_AUTH_URL",
+                  "value": "https://auth.lab.test/api/oidc/authorization"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_AUTO_LOGIN",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_CLIENT_ID",
+                  "value": "grafana"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_ENABLED",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH",
+                  "value": "preferred_username"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_NAME",
+                  "value": "QLab"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_SCOPES",
+                  "value": "openid email profile"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_SKIP_ORG_ROLE_SYNC",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_TLS_CLIENT_CA",
+                  "value": "/trust/access-ca.crt"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_TOKEN_URL",
+                  "value": "https://auth.lab.test/api/oidc/token"
+                },
+                {
+                  "name": "GF_AUTH_GENERIC_OAUTH_USE_PKCE",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_AUTH_OAUTH_AUTO_LOGIN",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_PLUGINS_PREINSTALL_DISABLED",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_PUBLIC_DASHBOARDS_ENABLED",
+                  "value": "false"
+                },
+                {
+                  "name": "GF_SECURITY_ADMIN_USER",
+                  "value": "qlab-local-root"
+                },
+                {
+                  "name": "GF_SECURITY_COOKIE_SAMESITE",
+                  "value": "lax"
+                },
+                {
+                  "name": "GF_SECURITY_COOKIE_SECURE",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_SERVER_DOMAIN",
+                  "value": "grafana.self.lab.test"
+                },
+                {
+                  "name": "GF_SERVER_ENABLE_GZIP",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_SERVER_ROOT_URL",
+                  "value": "https://grafana.self.lab.test/"
+                },
+                {
+                  "name": "GF_SNAPSHOTS_ENABLED",
+                  "value": "false"
+                },
+                {
+                  "name": "GF_USERS_ALLOW_ORG_CREATE",
+                  "value": "false"
+                },
+                {
+                  "name": "GF_USERS_ALLOW_SIGN_UP",
+                  "value": "false"
+                },
+                {
+                  "name": "GF_USERS_AUTO_ASSIGN_ORG",
+                  "value": "true"
+                },
+                {
+                  "name": "GF_USERS_AUTO_ASSIGN_ORG_ROLE",
+                  "value": "Viewer"
+                },
+                {
+                  "name": "GF_USERS_EDITORS_CAN_ADMIN",
+                  "value": "false"
+                },
+                {
+                  "name": "GF_USERS_VIEWERS_CAN_EDIT",
+                  "value": "false"
+                }
+              ],
+              "envFrom": [
+                {
+                  "secretRef": {
+                    "name": "grafana-config"
+                  }
+                }
+              ],
+              "image": "docker.io/grafana/grafana:13.4.1",
+              "imagePullPolicy": "IfNotPresent",
+              "name": "grafana",
+              "readinessProbe": {
+                "httpGet": {
+                  "path": "/api/health",
+                  "port": 3000
+                },
+                "periodSeconds": 5,
+                "timeoutSeconds": 4
+              },
+              "resources": {
+                "limits": {
+                  "cpu": "1",
+                  "memory": "768Mi"
+                },
+                "requests": {
+                  "cpu": "20m",
+                  "memory": "48Mi"
+                }
+              },
+              "securityContext": {
+                "allowPrivilegeEscalation": false,
+                "capabilities": {
+                  "drop": [
+                    "ALL"
+                  ]
+                },
+                "readOnlyRootFilesystem": true
+              },
+              "volumeMounts": [
+                {
+                  "mountPath": "/var/lib/grafana",
+                  "name": "data"
+                },
+                {
+                  "mountPath": "/tmp",
+                  "name": "tmp"
+                },
+                {
+                  "mountPath": "/trust",
+                  "name": "trust",
+                  "readOnly": true
+                }
+              ]
+            },
+            {
+              "command": [
+                "/opt/qlab/gitops",
+                "grafana-sync"
+              ],
+              "env": [
+                {
+                  "name": "CREDENTIALS_DIRECTORY",
+                  "value": "/run/qlab"
+                }
+              ],
+              "image": "fixture",
+              "imagePullPolicy": "Never",
+              "name": "sync",
+              "readinessProbe": {
+                "exec": {
+                  "command": [
+                    "/opt/qlab/gitops",
+                    "worker-ready"
+                  ]
+                },
+                "periodSeconds": 10,
+                "timeoutSeconds": 4
+              },
+              "resources": {
+                "limits": {
+                  "cpu": "1",
+                  "memory": "192Mi"
+                },
+                "requests": {
+                  "cpu": "20m",
+                  "memory": "48Mi"
+                }
+              },
+              "securityContext": {
+                "allowPrivilegeEscalation": false,
+                "capabilities": {
+                  "drop": [
+                    "ALL"
+                  ]
+                },
+                "readOnlyRootFilesystem": true
+              },
+              "volumeMounts": [
+                {
+                  "mountPath": "/run/status",
+                  "name": "status"
+                },
+                {
+                  "mountPath": "/run/qlab",
+                  "name": "sync",
+                  "readOnly": true
+                }
+              ]
+            }
+          ],
+          "enableServiceLinks": false,
+          "hostAliases": [
+            {
+              "hostnames": [
+                "auth.lab.test"
+              ],
+              "ip": ""
+            }
+          ],
+          "securityContext": {
+            "fsGroup": 472,
+            "runAsGroup": 472,
+            "runAsNonRoot": true,
+            "runAsUser": 472,
+            "seccompProfile": {
+              "type": "RuntimeDefault"
+            }
+          },
+          "volumes": [
+            {
+              "emptyDir": {},
+              "name": "status"
+            },
+            {
+              "name": "data",
+              "persistentVolumeClaim": {
+                "claimName": "grafana"
+              }
+            },
+            {
+              "emptyDir": {},
+              "name": "tmp"
+            },
+            {
+              "name": "sync",
+              "secret": {
+                "defaultMode": 288,
+                "secretName": "grafana-sync"
+              }
+            },
+            {
+              "name": "trust",
+              "secret": {
+                "items": [
+                  {
+                    "key": "access-ca.crt",
+                    "path": "access-ca.crt"
+                  }
+                ],
+                "secretName": "grafana-sync"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "networking.k8s.io/v1",
+    "kind": "Ingress",
+    "metadata": {
+      "annotations": {
+        "traefik.ingress.kubernetes.io/router.entrypoints": "websecure",
+        "traefik.ingress.kubernetes.io/router.tls": "true"
+      },
+      "name": "grafana",
+      "namespace": "qlab-self"
+    },
+    "spec": {
+      "ingressClassName": "traefik",
+      "rules": [
+        {
+          "host": "grafana.self.lab.test",
+          "http": {
+            "paths": [
+              {
+                "backend": {
+                  "service": {
+                    "name": "grafana",
+                    "port": {
+                      "number": 3000
+                    }
+                  }
+                },
+                "path": "/",
+                "pathType": "Prefix"
+              }
+            ]
+          }
+        }
+      ],
+      "tls": [
+        {
+          "hosts": [
+            "grafana.self.lab.test"
+          ],
+          "secretName": "grafana-tls"
+        }
+      ]
+    }
+  }
+]

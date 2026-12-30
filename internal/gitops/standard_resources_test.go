@@ -58,3 +58,17 @@ func TestMonitoringKubernetesTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type captureMonitoring []any
+
+func (c *captureMonitoring) Apply(m any) error { *c = append(*c, m); return nil }
+func TestMonitoringSnapshot(t *testing.T) {
+	var c captureMonitoring
+	if err := prometheus.InstallProm(&c, "fixture", []string{"demo", "acme"}, nil, "qlab-telegram"); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range grafana.GrafanaResources("fixture", "lab.test", nil, nil, nil, nil) {
+		c.Apply(o)
+	}
+	checkManifest(t, "monitoring", c)
+}
