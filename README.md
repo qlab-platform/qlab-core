@@ -247,7 +247,7 @@ sudo qlab gateway status ru-1
 
 ```sh
 nonce=$(openssl rand -hex 16)
-ssh -S none -o StrictHostKeyChecking=yes -o BatchMode=yes "$target" bash -s -- "$public_key" "$nonce" "$domain" true < internal/gitops/gateway.sh &&
+ssh -S none -o StrictHostKeyChecking=yes -o BatchMode=yes "$target" bash -s -- "$public_key" "$nonce" "$domain" true < internal/gateway/gateway.sh &&
 ssh -S none -o StrictHostKeyChecking=yes -o BatchMode=yes "$target" bash /etc/qlab-gateway/confirm.sh "$nonce"
 ```
 

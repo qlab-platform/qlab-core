@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/gateway"
+
 	"github.com/qlab-platform/qlab-core/internal/notifications"
 	"github.com/qlab-platform/qlab-core/internal/observability"
 
@@ -195,5 +197,5 @@ func installServices(resources applier, a api, tenants []string) error {
 }
 
 func installProm(resources applier, image string, tenants []string) error {
-	return observability.InstallProm(resources, image, tenants, deployedEdges(), notifications.Name)
+	return observability.InstallProm(resources, image, tenants, gateway.DeployedEdges(), notifications.Name)
 }

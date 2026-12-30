@@ -71,7 +71,7 @@ class NodeTest(unittest.TestCase):
             self.assertTrue((self.root/'complete').exists())
 
     def test_gateway(self):
-        source = (Path(__file__).parent.parent/'gitops/gateway.sh').read_text()
+        source = (Path(__file__).parent.parent/'gateway/gateway.sh').read_text()
         code = source.split("<<'WATCH'\n",1)[1].split('\nWATCH\n',1)[0]
         scope = {'__name__':'watch'}
         exec(code, scope)

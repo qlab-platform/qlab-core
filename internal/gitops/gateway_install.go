@@ -1,7 +1,6 @@
 package gitops
 
 import (
-	"crypto/ecdh"
 	"crypto/rand"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
@@ -9,18 +8,14 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/notifications"
-	"github.com/qlab-platform/qlab-core/internal/state"
 
-	_ "embed"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"net/netip"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,34 +25,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-//go:embed gateway.sh
-var remoteSetup string
-
-const edgeName = "qlab-gateway"
 const edgeRepo = "/repos/qlab/gateways"
 
-func gatewayKey(name string) (*ecdh.PrivateKey, error) {
-	if !label.MatchString(name) {
-		return nil, errors.New("invalid gateway name")
-	}
-	path := dir + "/edge-peer-" + name + ".key"
-	raw, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		key, e := ecdh.X25519().GenerateKey(rand.Reader)
-		if e != nil {
-			return nil, e
-		}
-		raw = key.Bytes()
-		raw[0] &= 248
-		raw[31] &= 127
-		raw[31] |= 64
-		err = state.Save(path, raw)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return ecdh.X25519().NewPrivateKey(raw)
-}
 func (a api) writeNode(name string, n gateway.Node, remove bool) error {
 	var ref struct{ Commit struct{ ID string } }
 	if err := a.call("GET", edgeRepo+"/branches/main", nil, &ref); err != nil {
@@ -142,7 +111,7 @@ func Gateway(args []string) error {
 		if len(args) > 2 || len(args) == 2 && !label.MatchString(args[1]) {
 			return errors.New("gateway status [NAME]")
 		}
-		b, err := gatewayMetrics()
+		b, err := gateway.Metrics()
 		if err != nil {
 			return err
 		}
@@ -157,7 +126,7 @@ func Gateway(args []string) error {
 		if len(args) != 2 {
 			return errors.New("gateway public-key NAME")
 		}
-		key, err := gatewayKey(args[1])
+		key, err := gateway.PeerKey(args[1])
 		if err != nil {
 			return err
 		}
@@ -203,7 +172,7 @@ func Gateway(args []string) error {
 				return errors.New("gateway name or endpoint already registered")
 			}
 		}
-		key, err := gatewayKey(*name)
+		key, err := gateway.PeerKey(*name)
 		if err != nil {
 			return err
 		}
@@ -215,7 +184,7 @@ func Gateway(args []string) error {
 				opts = append(opts, "-i", *identity, "-o", "IdentitiesOnly=yes")
 			}
 			cmd := exec.Command("ssh", append(opts, *target, "bash", "-s", "--", pub, nonce, domain, strconv.FormatBool(*platform || nodes[*name].Platform))...)
-			cmd.Stdin = strings.NewReader(remoteSetup)
+			cmd.Stdin = strings.NewReader(gateway.RemoteSetup)
 			cmd.Stderr = os.Stderr
 			out, e := cmd.Output()
 			if e != nil {
@@ -307,7 +276,7 @@ func Gateway(args []string) error {
 		for name, n := range nodes {
 			if n.Enabled && name == installed {
 				for i := 0; i < 12; i++ {
-					raw, err := gatewayMetrics()
+					raw, err := gateway.Metrics()
 					if err == nil && strings.Contains(string(raw), fmt.Sprintf("qlab_gateway_up{gateway=%q} 1", name)) {
 						fmt.Println(name, "tunnel verified")
 						return nil
@@ -322,139 +291,16 @@ func Gateway(args []string) error {
 }
 
 func installEdge(resources applier, image string, names []string) error {
-	_, legacyErr := os.Stat(dir + "/edge.key")
-	keys, err := filepath.Glob(dir + "/edge-peer-*.key")
-	if err != nil {
-		return err
-	}
-	if os.IsNotExist(legacyErr) && len(keys) == 0 {
-		return nil
-	}
-	a, err := connect()
-	if err != nil {
-		return err
-	}
-	nodes, err := a.nodes()
-	if err != nil {
-		return err
-	}
-	var ids []string
-	for k := range nodes {
-		ids = append(ids, k)
-	}
-	sort.Strings(ids)
-	// Keep the existing deployment and certificate PVC for the original peer.
-	binding := dir + "/edge-primary"
-	raw, err := os.ReadFile(binding)
-	if os.IsNotExist(err) && len(ids) > 0 {
-		if legacyErr == nil && len(ids) > 1 {
-			return errors.New("migrate shared legacy WireGuard keys individually before enabling multiple peers")
-		}
-		raw = []byte(ids[0])
-		if legacyErr == nil {
-			old, e := os.ReadFile(dir + "/edge.key")
-			if e != nil {
-				return e
+	in := gateway.Installation{
+		LoadNodes: func() (string, map[string]gateway.Node, error) {
+			a, err := connect()
+			if err != nil {
+				return "", nil, err
 			}
-			if e = state.Save(dir+"/edge-peer-"+ids[0]+".key", old); e != nil {
-				return e
-			}
-		}
-		if err = state.Save(binding, raw); err != nil {
-			return err
-		}
-	} else if err != nil && !os.IsNotExist(err) {
-		return err
+			nodes, err := a.nodes()
+			return strings.TrimPrefix(a.url, "https://git."), nodes, err
+		},
+		DeployController: func(trust map[string][]byte) error { return deployController(resources, image, names, trust) },
 	}
-	trust := map[string][]byte{}
-	domain := strings.TrimPrefix(a.url, "https://git.")
-	trust["access.json"], err = json.Marshal(M{"Domain": domain})
-	if err != nil {
-		return err
-	}
-	for k, p := range map[string]string{"access-ca.crt": "/etc/qlab/access-ca.crt", "roots": "/etc/ssl/certs/ca-certificates.crt", "apps-ca.crt": "/etc/qlab/apps-ca.crt", "traefik": dir + "/traefik"} {
-		trust[k], err = os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-	}
-	if err = deployController(resources, image, names, trust); err != nil {
-		return err
-	}
-	var apps []string
-	for _, id := range ids {
-		app := "qlab-edge-" + id
-		if id == string(raw) {
-			app = edgeName
-		}
-		n := nodes[id]
-		if _, err = os.Stat(dir + "/edge-peer-" + id + ".key"); err != nil {
-			return fmt.Errorf("enroll %s using install-gateway first", id)
-		}
-		key, err := gatewayKey(id)
-		if err != nil {
-			return err
-		}
-		data := map[string][]byte{"key": key.Bytes()}
-		for k, v := range trust {
-			if k != "access.json" {
-				data[k] = v
-			}
-		}
-		data["peer"], err = json.Marshal(n)
-		if err != nil {
-			return err
-		}
-		if err = gateway.DeployPeer(resources, image, domain, app, id, n, data); err != nil {
-			return err
-		}
-		apps = append(apps, app)
-	}
-	return state.Save(dir+"/edge-apps", []byte(strings.Join(apps, " ")))
-}
-func deployedEdges() []string {
-	b, _ := os.ReadFile(dir + "/edge-apps")
-	return strings.Fields(string(b))
-}
-func gatewayMetrics() ([]byte, error) {
-	var out []byte
-	for _, app := range deployedEdges() {
-		ip, err := kubecli.Run(nil, "-n", selfNS, "get", "svc", app, "-o", "jsonpath={.spec.clusterIP}")
-		if err != nil {
-			return nil, err
-		}
-		data, err := kubecli.Run(nil, "-n", selfNS, "exec", "deploy/prom-qlab", "-c", "prometheus", "--", "wget", "-T", "6", "-qO-", "http://"+string(ip)+":9103/metrics")
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, data...)
-	}
-	return out, nil
-}
-
-// Keep each CNAME pool homogeneous. A publications-only gateway must never
-// receive traffic intended for a platform endpoint.
-func GatewayHealth() error {
-	edges := deployedEdges()
-	if len(edges) == 0 {
-		fmt.Println("Gateway: not configured")
-		return nil
-	}
-	b, err := gatewayMetrics()
-	if err != nil {
-		return err
-	}
-	n := 0
-	for _, line := range strings.Split(string(b), "\n") {
-		if strings.HasPrefix(line, "qlab_gateway_up{") || strings.HasPrefix(line, "qlab_gateway_https_up{") || strings.HasPrefix(line, "qlab_gateway_firewall_drops{") || strings.HasPrefix(line, "qlab_gateway_cert_expiry_seconds{") {
-			fmt.Println(line)
-			if strings.HasPrefix(line, "qlab_gateway_up{") && strings.HasSuffix(line, " 1") {
-				n++
-			}
-		}
-	}
-	if n != len(edges) {
-		return errors.New("gateway unavailable")
-	}
-	return nil
+	return in.Apply(resources, image)
 }

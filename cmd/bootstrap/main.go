@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/gateway"
+
 	"errors"
 	"fmt"
 	"os"
@@ -88,7 +90,7 @@ func runHost(cmd cli.Command) error {
 	}
 	if action == "security" {
 		if cmd.Args[0] == "status" {
-			return errors.Join(host.Run("status"), gitops.GatewayHealth())
+			return errors.Join(host.Run("status"), gateway.Health())
 		}
 		if _, err := os.Stat("/etc/systemd/system/k3s.service"); err != nil {
 			return err
