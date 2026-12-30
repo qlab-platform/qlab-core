@@ -60,8 +60,7 @@ type Comment struct {
 	User struct{ Login string }
 }
 
-func (a Client) Comments(path string, number int) ([]Comment, error) {
-	var all []Comment
+func (a Client) Comments(path string, number int, visit func(Comment)) error {
 	for page := 1; ; page++ {
 		var comments []Comment
 		endpoint := fmt.Sprintf("%s/issues/%d/comments?limit=50", path, number)
@@ -69,11 +68,13 @@ func (a Client) Comments(path string, number int) ([]Comment, error) {
 			endpoint += fmt.Sprintf("&page=%d", page)
 		}
 		if err := a.Call("GET", endpoint, nil, &comments); err != nil {
-			return nil, err
+			return err
 		}
-		all = append(all, comments...)
+		for _, comment := range comments {
+			visit(comment)
+		}
 		if len(comments) < 50 {
-			return all, nil
+			return nil
 		}
 	}
 }

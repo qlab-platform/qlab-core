@@ -104,85 +104,39 @@ func (a api) allowed(tenant, kind, name string, old, next []byte) error {
 	return nil
 }
 func (a api) review(tenant, kind string, pr pull) error {
-	if pr.Draft || pr.Base.Ref != "main" || pr.Head.Repo.ID == 0 || pr.Head.Repo.ID != pr.Base.Repo.ID || pr.MergeBase != pr.Base.SHA || !forgejo.ValidRevision(pr.Head.SHA) {
-		return nil
-	}
-	path := "/repos/" + tenant + "/" + kind
-	var approvals []string
-	for page := 1; ; page++ {
-		var comments []struct {
-			Body string
-			User struct{ Login string }
-		}
-		endpoint := fmt.Sprintf("%s/issues/%d/comments?limit=50", path, pr.Number)
-		if page > 1 {
-			endpoint += fmt.Sprintf("&page=%d", page)
-		}
-		if err := a.Call("GET", endpoint, nil, &comments); err != nil {
-			return err
-		}
-		for _, c := range comments {
-			if strings.TrimSpace(c.Body) == "/merge "+pr.Head.SHA {
-				approvals = append(approvals, c.User.Login)
-			} else if kind == "deployments" && c.User.Login == bot {
-				if name := a.webApprover(tenant, pr, c.Body); name != "" {
-					approvals = append(approvals, name)
-				}
-			}
-		}
-		if len(comments) < 50 {
-			break
-		}
-	}
-	if len(approvals) == 0 {
-		return nil
-	}
-	before, err := a.Tree(path, pr.Base.SHA)
-	if err != nil {
-		return err
-	}
-	after, err := a.Tree(path, pr.Head.SHA)
-	if err != nil {
-		return err
-	}
+	service := approvals.Service{Repository: a.Client, SigningKey: a.signingKey(), Authorize: a.authorize, Validate: a.validateReview}
+	return service.Review(tenant, kind, pr)
+}
+
+func (a api) validateReview(tenant, kind, path string, pr pull, before, after tree) ([]string, error) {
+	var err error
 	// Compare complete snapshots, including both sides of any rename.
 	roles := []string{kind}
 	if kind == "publications" {
 		roles = publicationRoles(before, after)
 		if len(roles) == 0 {
-			return errors.New("empty change")
+			return nil, errors.New("empty change")
 		}
 		if err = a.checkDomains(tenant, path, before, after, pr.Number); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if kind == "deployments" {
 		roles, err = a.deploymentRoles(tenant, before, after)
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if kind == "access" {
 		if err = a.validateAccess(tenant, path, before, after); err != nil {
-			return err
+			return nil, err
 		}
 	} else {
 		if err = a.validateChanges(tenant, kind, path, before, after); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	for _, role := range roles {
-		for _, user := range approvals {
-			err = a.authorize(tenant, role, user)
-			if err == nil {
-				break
-			}
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return a.Call("POST", fmt.Sprintf("%s/pulls/%d/merge", path, pr.Number), M{"Do": "fast-forward-only", "head_commit_id": pr.Head.SHA}, nil)
+	return roles, nil
 }
 func (a api) validateChanges(tenant, kind, path string, before, after tree) error {
 	var err error
