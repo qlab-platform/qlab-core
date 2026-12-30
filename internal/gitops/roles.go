@@ -3,7 +3,6 @@ package gitops
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/qlab-platform/qlab-core/internal/identity"
@@ -52,22 +51,12 @@ func (a api) authorize(tenant, kind, user string) error {
 	if err != nil {
 		return err
 	}
-	if kind == "access" {
-		if d.Active(user, tenant+"-admins") {
-			return nil
-		}
-	} else if d.Active(user, tenant) && (kind == "domains" || kind == "envs" || slices.Contains(tenantRepos, kind)) {
-		raw, err := a.mainUsers(tenant + "/access")
-		if err != nil {
-			return err
-		}
-		g, err := identity.ParseGrants(raw)
-		if err != nil {
-			return err
-		}
-		if slices.Contains(g.Users[user].Roles, kind) {
-			return nil
-		}
+	allowed, err := d.CanReview(user, tenant, kind, a.mainUsers)
+	if err != nil {
+		return err
+	}
+	if allowed {
+		return nil
 	}
 	return fmt.Errorf("no permission for %s/%s", tenant, kind)
 }

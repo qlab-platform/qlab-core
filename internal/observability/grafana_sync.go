@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -154,14 +153,11 @@ func grafanaAccess(u grafUser, tenant string, d identity.Directory, local identi
 		}
 		return "", false
 	}
-	if d.Active(u.Login, tenant) {
-		roles := local.Users[u.Login].Roles
-		if slices.Contains(roles, "grafana-admin") {
-			return "Editor", true
-		}
-		if slices.Contains(roles, "grafana-read") {
-			return "Viewer", true
-		}
+	if d.Can(u.Login, tenant, "grafana-admin", local) {
+		return "Editor", true
+	}
+	if d.Can(u.Login, tenant, "grafana-read", local) {
+		return "Viewer", true
 	}
 	return "Viewer", false
 }
