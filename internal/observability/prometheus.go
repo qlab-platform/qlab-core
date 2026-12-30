@@ -88,7 +88,6 @@ func InstallProm(resources manifests.Applier, image string, tenants, edges []str
 		spec["egress"] = append(spec["egress"].([]M), AppMetricsEgress(t))
 	}
 	spec["ingress"] = append(spec["ingress"].([]M), proxyIngress())
-	service := manifests.Service(name, 9090)
-	service["spec"].(M)["ports"] = append(service["spec"].(M)["ports"].([]M), proxyPort())
+	service := manifests.Service(name, 9090, manifests.ServicePort("tenant", 8080))
 	return manifests.ApplyAll(resources, policy, manifests.PVC(name), service, M{"apiVersion": "v1", "kind": "ConfigMap", "metadata": manifests.Meta(name), "data": files}, manifests.Deployment(name, 65534, []M{prom, exporter, metricsProxy()}, volumes, M{"serviceAccountName": name}, files))
 }

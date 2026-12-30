@@ -1,6 +1,10 @@
 package manifests
 
 import (
+	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/util/intstr"
+
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -18,10 +22,17 @@ func Object(api, kind, namespace, name string, spec M) M {
 
 func Meta(name string) M { return M{"namespace": SelfNS, "name": name} }
 func PVC(name string) M {
-	return Object("v1", "PersistentVolumeClaim", SelfNS, name, M{"storageClassName": "local-path", "accessModes": []string{"ReadWriteOnce"}, "resources": M{"requests": M{"storage": "1Gi"}}})
+	class := "local-path"
+	spec := core.PersistentVolumeClaimSpec{StorageClassName: &class, AccessModes: []core.PersistentVolumeAccessMode{core.ReadWriteOnce}, Resources: core.VolumeResourceRequirements{Requests: core.ResourceList{core.ResourceStorage: resource.MustParse("1Gi")}}}
+	return M{"apiVersion": "v1", "kind": "PersistentVolumeClaim", "metadata": Meta(name), "spec": spec}
 }
-func Service(name string, port int) M {
-	return Object("v1", "Service", SelfNS, name, M{"selector": M{"app": name}, "ports": []M{{"name": "http", "port": port, "targetPort": port}}})
+
+func ServicePort(name string, port int32) core.ServicePort {
+	return core.ServicePort{Name: name, Port: port, TargetPort: intstr.FromInt32(port)}
+}
+func Service(name string, port int32, additional ...core.ServicePort) M {
+	spec := core.ServiceSpec{Selector: map[string]string{"app": name}, Ports: append([]core.ServicePort{ServicePort("http", port)}, additional...)}
+	return M{"apiVersion": "v1", "kind": "Service", "metadata": Meta(name), "spec": spec}
 }
 func Hardened() M {
 	return M{"allowPrivilegeEscalation": false, "capabilities": M{"drop": []string{"ALL"}}, "readOnlyRootFilesystem": true}

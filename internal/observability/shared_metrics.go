@@ -10,7 +10,6 @@ func metricsProxy() M {
 		"resources": manifests.Resources("128Mi"), "securityContext": manifests.Hardened(),
 		"readinessProbe": M{"tcpSocket": M{"port": 8080}, "periodSeconds": 4}}
 }
-func proxyPort() M { return M{"name": "tenant", "port": 8080, "targetPort": 8080} }
 func proxyIngress() M {
 	return M{"fromEndpoints": []M{{"matchLabels": M{"app": grafana}}}, "toPorts": []M{{"ports": []M{{"port": "8080", "protocol": "TCP"}}}}}
 }
