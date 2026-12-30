@@ -1,6 +1,8 @@
 package tenants
 
 import (
+	corev1 "k8s.io/api/core/v1"
+
 	"errors"
 	"fmt"
 	"regexp"
@@ -36,7 +38,7 @@ func quantities(c Capacity) (resource.Quantity, resource.Quantity, error) {
 	return cpu, mem, nil
 }
 
-func (r Resources) Manifest(database bool) (M, error) {
+func (r Resources) Requirements(database bool) (corev1.ResourceRequirements, error) {
 	defaults := Resources{Requests: Capacity{"20m", "32Mi"}, Limits: Capacity{"500m", "256Mi"}}
 	if database {
 		defaults = Resources{Requests: Capacity{"100m", "256Mi"}, Limits: Capacity{"500m", "512Mi"}}
@@ -46,7 +48,7 @@ func (r Resources) Manifest(database bool) (M, error) {
 	}
 	cpu, mem, err := quantities(r.Limits)
 	if err != nil {
-		return nil, fmt.Errorf("limits: %w", err)
+		return corev1.ResourceRequirements{}, fmt.Errorf("limits: %w", err)
 	}
 	auto := r.Requests == (Capacity{})
 	if auto {
@@ -54,7 +56,7 @@ func (r Resources) Manifest(database bool) (M, error) {
 	}
 	reqCPU, reqMem, err := quantities(r.Requests)
 	if err != nil {
-		return nil, fmt.Errorf("requests: %w", err)
+		return corev1.ResourceRequirements{}, fmt.Errorf("requests: %w", err)
 	}
 	if auto {
 		if reqCPU.Cmp(cpu) > 0 {
@@ -65,9 +67,24 @@ func (r Resources) Manifest(database bool) (M, error) {
 		}
 	}
 	if reqCPU.Cmp(cpu) > 0 || reqMem.Cmp(mem) > 0 {
-		return nil, errors.New("requests exceed limits")
+		return corev1.ResourceRequirements{}, errors.New("requests exceed limits")
 	}
-	return M{"requests": M{"cpu": reqCPU.String(), "memory": reqMem.String()}, "limits": M{"cpu": cpu.String(), "memory": mem.String()}}, nil
+	return corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{corev1.ResourceCPU: reqCPU, corev1.ResourceMemory: reqMem},
+		Limits:   corev1.ResourceList{corev1.ResourceCPU: cpu, corev1.ResourceMemory: mem},
+	}, nil
+}
+
+// CloudNativePG consumes resource quantities as strings in its custom resource.
+func (r Resources) DatabaseManifest() (M, error) {
+	res, err := r.Requirements(true)
+	if err != nil {
+		return nil, err
+	}
+	quantities := func(list corev1.ResourceList) M {
+		return M{"cpu": list.Cpu().String(), "memory": list.Memory().String()}
+	}
+	return M{"requests": quantities(res.Requests), "limits": quantities(res.Limits)}, nil
 }
 
 // Always emit the quota, including for a new tenant with no database requests.

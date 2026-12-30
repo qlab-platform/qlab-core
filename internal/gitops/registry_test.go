@@ -29,11 +29,11 @@ func TestRegistryTenantBoundary(t *testing.T) {
 			continue
 		}
 		pod := out[0]["spec"].(M)["template"].(M)["spec"].(M)
-		secrets, ok := pod["imagePullSecrets"].([]M)
-		if ok != tc.local || ok && (len(secrets) != 1 || secrets[0]["name"] != registry.PullSecret) {
+		secrets, ok := pod["imagePullSecrets"].([]any)
+		if ok != tc.local || ok && (len(secrets) != 1 || secrets[0].(M)["name"] != registry.PullSecret) {
 			t.Error(tc.image, secrets)
 		}
-		if tc.local && pod["containers"].([]M)[0]["imagePullPolicy"] != "Always" {
+		if tc.local && pod["containers"].([]any)[0].(M)["imagePullPolicy"] != "Always" {
 			t.Error(tc.image)
 		}
 	}

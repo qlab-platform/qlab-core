@@ -54,8 +54,8 @@ func SecretName(app string, raw []byte) string {
 
 func Inject(root *os.Root, app string, deploy M) error {
 	template := deploy["spec"].(M)["template"].(M)
-	c := template["spec"].(M)["containers"].([]M)[0]
-	c["env"] = []M{{"name": "PORT", "value": strconv.Itoa(c["ports"].([]M)[0]["containerPort"].(int))}}
+	c := template["spec"].(M)["containers"].([]any)[0].(M)
+	c["env"] = []M{{"name": "PORT", "value": strconv.FormatInt(c["ports"].([]any)[0].(M)["containerPort"].(int64), 10)}}
 	var refs []M
 	for _, folder := range []string{"envs", "secrets"} {
 		path := folder + "/" + app + ".yaml"

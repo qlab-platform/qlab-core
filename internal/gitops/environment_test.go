@@ -37,7 +37,7 @@ func TestEnvManifest(t *testing.T) {
 		if err = environments.Inject(root, "shop", items[0]); err != nil {
 			t.Fatal(err)
 		}
-		return items[0]["spec"].(M)["template"].(M)["spec"].(M)["containers"].([]M)[0]
+		return items[0]["spec"].(M)["template"].(M)["spec"].(M)["containers"].([]any)[0].(M)
 	}
 	if build()["env"].([]M)[0]["value"] != "8000" {
 		t.Fatal("missing PORT")

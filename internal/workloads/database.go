@@ -22,7 +22,7 @@ func (cfg Database) Cluster(tenant, name string) (M, error) {
 	if cfg.Size < 1 || cfg.Size > 10 {
 		return nil, errors.New("storageGi must be 1..10")
 	}
-	res, err := cfg.Resources.Manifest(true)
+	res, err := cfg.Resources.DatabaseManifest()
 	if err != nil {
 		return nil, err
 	}

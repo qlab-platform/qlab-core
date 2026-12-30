@@ -51,7 +51,7 @@ func TestWorkloadLimits(t *testing.T) {
 		}
 		spec := result[0]["spec"].(M)
 		if kind == "deployments" {
-			spec = spec["template"].(M)["spec"].(M)["containers"].([]M)[0]
+			spec = spec["template"].(M)["spec"].(M)["containers"].([]any)[0].(M)
 		}
 		res := spec["resources"].(M)
 		if res["requests"].(M)["cpu"] != "10m" || res["limits"].(M)["memory"] != "128Mi" {

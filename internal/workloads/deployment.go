@@ -1,6 +1,12 @@
 package workloads
 
 import (
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/intstr"
+
 	"errors"
 	"regexp"
 
@@ -34,28 +40,44 @@ func RenderDeployment(domain, tenant, name string, b []byte) ([]M, error) {
 	if config.Decode(b, &cfg) != nil || cfg.Replicas == nil || *cfg.Replicas < 0 || *cfg.Replicas > 3 || cfg.Port < 1 || cfg.Port > 65535 || !imageRef.MatchString(cfg.Image) {
 		return nil, errors.New("expected registry/image:tag, port and replicas (0..3)")
 	}
-	res, err := cfg.Resources.Manifest(false)
+	res, err := cfg.Resources.Requirements(false)
 	if err != nil {
 		return nil, err
 	}
 	app := "app-" + name
-	labels := M{"app": app}
-	sec := M{"allowPrivilegeEscalation": false, "capabilities": M{"drop": []string{"ALL"}}}
-	container := M{"name": "app", "image": cfg.Image, "ports": []M{{"containerPort": cfg.Port, "name": "http"}}, "securityContext": sec, "resources": res}
-	pod := M{"automountServiceAccountToken": false, "enableServiceLinks": false, "securityContext": M{"runAsNonRoot": true, "runAsUser": 101, "seccompProfile": M{"type": "RuntimeDefault"}}, "containers": []M{container}}
+	labels := map[string]string{"app": app}
+	disabled, enabled, uid := false, true, int64(101)
+	c := corev1.Container{Name: "app", Image: cfg.Image, Resources: res,
+		Ports:           []corev1.ContainerPort{{Name: "http", ContainerPort: int32(cfg.Port)}},
+		SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}},
+	}
+	pod := corev1.PodSpec{AutomountServiceAccountToken: &disabled, EnableServiceLinks: &disabled,
+		SecurityContext: &corev1.PodSecurityContext{RunAsNonRoot: &enabled, RunAsUser: &uid, SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault}}}
 	local, err := registry.LocalImage(domain, tenant, cfg.Image)
 	if err != nil {
 		return nil, err
 	}
 	if local {
-		container["imagePullPolicy"] = "Always"
-		pod["imagePullSecrets"] = []M{{"name": registry.PullSecret}}
+		c.ImagePullPolicy = corev1.PullAlways
+		pod.ImagePullSecrets = []corev1.LocalObjectReference{{Name: registry.PullSecret}}
 	}
-	meta := M{"labels": labels}
-	if err := cfg.endpoints(container, meta); err != nil {
+	metadata := meta.ObjectMeta{Labels: labels}
+	if err = cfg.endpoints(&c, &metadata); err != nil {
 		return nil, err
 	}
-	deployment := manifests.Object("apps/v1", "Deployment", ns, app, M{"replicas": *cfg.Replicas, "selector": M{"matchLabels": labels}, "template": M{"metadata": meta, "spec": pod}})
-	service := manifests.Object("v1", "Service", ns, app, M{"selector": labels, "ports": []M{{"name": "http", "port": 80, "targetPort": cfg.Port}}})
-	return []M{deployment, service}, nil
+	pod.Containers = []corev1.Container{c}
+	replicas := int32(*cfg.Replicas)
+	deployment := appsv1.DeploymentSpec{Replicas: &replicas, Selector: &meta.LabelSelector{MatchLabels: labels}, Template: corev1.PodTemplateSpec{ObjectMeta: metadata, Spec: pod}}
+	service := corev1.ServiceSpec{Selector: labels, Ports: []corev1.ServicePort{{Name: "http", Port: 80, TargetPort: intstr.FromInt(cfg.Port)}}}
+	// Keep the Git generator's unstructured output and leave strategy to Kubernetes.
+	spec, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&deployment)
+	if err != nil {
+		return nil, err
+	}
+	delete(spec, "strategy")
+	svc, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&service)
+	if err != nil {
+		return nil, err
+	}
+	return []M{manifests.Object("apps/v1", "Deployment", ns, app, spec), manifests.Object("v1", "Service", ns, app, svc)}, nil
 }

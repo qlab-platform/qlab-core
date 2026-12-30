@@ -1,6 +1,10 @@
 package workloads
 
 import (
+	corev1 "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+
 	"fmt"
 
 	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
@@ -11,15 +15,16 @@ type Endpoint struct {
 	Path string
 }
 
-func (cfg Deployment) endpoints(container, meta M) error {
+func (cfg Deployment) endpoints(container *corev1.Container, metadata *meta.ObjectMeta) error {
 	for _, p := range []struct {
 		key, path         string
 		endpoint          *Endpoint
-		period, threshold int
+		period, threshold int32
+		target            **corev1.Probe
 	}{
-		{"livenessProbe", "/health", cfg.Health, 10, 3},
-		{"readinessProbe", "/ready", cfg.Ready, 5, 3},
-		{"startupProbe", "/startup", cfg.Startup, 5, 60},
+		{"livenessProbe", "/health", cfg.Health, 10, 3, &container.LivenessProbe},
+		{"readinessProbe", "/ready", cfg.Ready, 5, 3, &container.ReadinessProbe},
+		{"startupProbe", "/startup", cfg.Startup, 5, 60, &container.StartupProbe},
 	} {
 		if p.endpoint == nil {
 			continue
@@ -34,7 +39,7 @@ func (cfg Deployment) endpoints(container, meta M) error {
 		if !endpoints.Valid(port, path) {
 			return fmt.Errorf("invalid %s port or path", p.key)
 		}
-		container[p.key] = M{"httpGet": M{"port": port, "path": path}, "periodSeconds": p.period, "failureThreshold": p.threshold, "timeoutSeconds": 2}
+		*p.target = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Port: intstr.FromInt(port), Path: path}}, PeriodSeconds: p.period, FailureThreshold: p.threshold, TimeoutSeconds: 2}
 	}
 	if cfg.Metrics != nil {
 		port, path := cfg.Metrics.Port, cfg.Metrics.Path
@@ -44,8 +49,8 @@ func (cfg Deployment) endpoints(container, meta M) error {
 		if !endpoints.Valid(port, path) || port == cfg.Port {
 			return fmt.Errorf("metrics requires a separate port (1..65535) and a local HTTP path")
 		}
-		container["ports"] = append(container["ports"].([]M), M{"name": "metrics", "containerPort": port})
-		meta["annotations"] = M{endpoints.ScrapePath: path}
+		container.Ports = append(container.Ports, corev1.ContainerPort{Name: "metrics", ContainerPort: int32(port)})
+		metadata.Annotations = map[string]string{endpoints.ScrapePath: path}
 	}
 	return nil
 }

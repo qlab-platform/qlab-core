@@ -27,7 +27,7 @@ func TestAppEndpoints(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(items) != 2 || len(items[1]["spec"].(M)["ports"].([]M)) != 1 {
+		if len(items) != 2 || len(items[1]["spec"].(M)["ports"].([]any)) != 1 {
 			t.Fatal("unexpected exposed ports")
 		}
 		raw, _ := json.Marshal(items[0]["spec"].(M)["template"])
