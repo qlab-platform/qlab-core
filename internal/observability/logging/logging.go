@@ -42,7 +42,7 @@ func LogResources(tenants []string) []M {
 		)
 	}
 	raw, _ := json.Marshal(namespaces)
-	files := M{"loki.yaml": lokiConfig, "pods.alloy": strings.ReplaceAll(alloyConfig, "NAMESPACES", string(raw))}
+	files := map[string]string{"loki.yaml": lokiConfig, "pods.alloy": strings.ReplaceAll(alloyConfig, "NAMESPACES", string(raw))}
 	volumes := []M{
 		{"name": "config", "configMap": M{"name": name}},
 		{"name": "data", "persistentVolumeClaim": M{"claimName": name}},

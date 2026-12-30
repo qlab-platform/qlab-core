@@ -43,9 +43,7 @@ func GrafanaResources(image, domain string, settings, syncData map[string][]byte
 	volumes := []M{{"name": "status", "emptyDir": M{}}, {"name": "data", "persistentVolumeClaim": M{"claimName": grafana}}, {"name": "tmp", "emptyDir": M{}}, {"name": "sync", "secret": M{"secretName": "grafana-sync", "defaultMode": 0440}},
 		{"name": "trust", "secret": M{"secretName": "grafana-sync", "items": []M{{"key": "access-ca.crt", "path": "access-ca.crt"}}}}}
 	aliases := []M{{"ip": string(syncData["traefik"]), "hostnames": []string{"auth." + domain}}}
-	path := M{"path": "/", "pathType": "Prefix", "backend": M{"service": M{"name": grafana, "port": M{"number": 3000}}}}
-	ing := manifests.Object("networking.k8s.io/v1", "Ingress", selfNS, grafana, M{"ingressClassName": "traefik", "rules": []M{{"host": host, "http": M{"paths": []M{path}}}}, "tls": []M{{"hosts": []string{host}, "secretName": "grafana-tls"}}})
-	ing["metadata"].(M)["annotations"] = M{"traefik.ingress.kubernetes.io/router.entrypoints": "websecure", "traefik.ingress.kubernetes.io/router.tls": "true"}
+	ing := manifests.HTTPSIngress(grafana, host, 3000)
 	policy := manifests.Policy(grafana, grafana, []manifests.IngressRule{manifests.FromTraefik(3000)}, []manifests.EgressRule{manifests.ToTraefik(), prometheus.MetricsEgress(), manifests.ToDNS(), logging.LogEgress()})
 	return []M{policy, manifests.PVC(grafana), manifests.Service(grafana, 3000),
 		M{"apiVersion": "v1", "kind": "Secret", "metadata": manifests.Meta("grafana-sync"), "data": syncData},

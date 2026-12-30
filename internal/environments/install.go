@@ -63,12 +63,7 @@ func DeployEditor(resources manifests.Applier, gitURL string, image string, data
 		"traefik.ingress.kubernetes.io/service.serversscheme":    "https",
 		"traefik.ingress.kubernetes.io/service.serverstransport": ns + "-" + name + "@kubernetescrd",
 	}
-	path := M{"path": "/", "pathType": "Prefix", "backend": M{"service": M{"name": name, "port": M{"number": 443}}}}
-	ingress := manifests.Object("networking.k8s.io/v1", "Ingress", ns, name, M{
-		"ingressClassName": "traefik", "tls": []M{{"hosts": []string{host}, "secretName": name + "-tls"}},
-		"rules": []M{{"host": host, "http": M{"paths": []M{path}}}},
-	})
-	ingress["metadata"].(M)["annotations"] = M{"traefik.ingress.kubernetes.io/router.entrypoints": "websecure", "traefik.ingress.kubernetes.io/router.tls": "true"}
+	ingress := manifests.HTTPSIngress(name, host, 443)
 	for _, res := range []M{
 		{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns, "labels": M{"pod-security.kubernetes.io/enforce": "restricted"}}},
 		EditorPolicy(editorName),

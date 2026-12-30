@@ -50,3 +50,19 @@ func ToDNS() EgressRule {
 	rule.Ports[1].Protocol = &tcp
 	return rule
 }
+
+// HTTPSIngress exposes a service through the platform Traefik entrypoint.
+func HTTPSIngress(name, host string, port int32) M {
+	class := "traefik"
+	prefix := netv1.PathTypePrefix
+	backend := netv1.IngressBackend{Service: &netv1.IngressServiceBackend{Name: name, Port: netv1.ServiceBackendPort{Number: port}}}
+	http := netv1.HTTPIngressRuleValue{Paths: []netv1.HTTPIngressPath{{Path: "/", PathType: &prefix, Backend: backend}}}
+	spec := netv1.IngressSpec{
+		IngressClassName: &class,
+		TLS:              []netv1.IngressTLS{{Hosts: []string{host}, SecretName: name + "-tls"}},
+		Rules:            []netv1.IngressRule{{Host: host, IngressRuleValue: netv1.IngressRuleValue{HTTP: &http}}},
+	}
+	metadata := Meta(name)
+	metadata["annotations"] = map[string]string{"traefik.ingress.kubernetes.io/router.entrypoints": "websecure", "traefik.ingress.kubernetes.io/router.tls": "true"}
+	return M{"apiVersion": netv1.SchemeGroupVersion.String(), "kind": "Ingress", "metadata": metadata, "spec": spec}
+}

@@ -82,7 +82,7 @@ func InstallProm(resources manifests.Applier, image string, tenants, edges []str
 		spec := policy["spec"].(M)
 		spec["egress"] = append(spec["egress"].([]M), M{"toEndpoints": []M{{"matchLabels": M{"app": edgeName}}}, "toPorts": []M{{"ports": []M{{"port": "9103", "protocol": "TCP"}}}}})
 	}
-	files := M{"prometheus.yml": cfg + "rule_files: ['/config/alerts.yml']\n", "alerts.yml": securityRules}
+	files := map[string]string{"prometheus.yml": cfg + "rule_files: ['/config/alerts.yml']\n", "alerts.yml": securityRules}
 	spec := policy["spec"].(M)
 	for _, t := range tenants {
 		spec["egress"] = append(spec["egress"].([]M), discovery.AppMetricsEgress(t))

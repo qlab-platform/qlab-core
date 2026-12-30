@@ -17,14 +17,14 @@ func TestSharedLogs(t *testing.T) {
 			roles[ns] = true
 		case "Role":
 		case "ConfigMap":
-			files := obj["data"].(M)
-			cfg := files["pods.alloy"].(string)
+			files := obj["data"].(map[string]string)
+			cfg := files["pods.alloy"]
 			for _, part := range []string{`names = ["qlab-self","tenant-acme","tenant-demo"]`, `label = "namespace"`, "stage.tenant", "loki.process.format.receiver"} {
 				if !strings.Contains(cfg, part) {
 					t.Errorf("missing %s", part)
 				}
 			}
-			if strings.Contains(cfg, "stage.json") || !strings.Contains(files["loki.yaml"].(string), "auth_enabled: true") {
+			if strings.Contains(cfg, "stage.json") || !strings.Contains(files["loki.yaml"], "auth_enabled: true") {
 				t.Fatal("expected raw tenant logs")
 			}
 		case "Deployment":
