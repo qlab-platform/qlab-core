@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/environments/web"
+
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -70,7 +72,7 @@ func TestApproveAndMerge(t *testing.T) {
 	defer srv.Close()
 	s := envServer{api: api{url: srv.URL, client: srv.Client(), key: "test"}, tenants: []string{"acme"}}
 	in := edit{Tenant: "acme", Mode: "envs", App: "hello", Action: "approve", Base: base, Revision: base, PR: 8}
-	if _, err := s.handle("administrator", in); err != errConflict || len(comment) != 0 {
+	if _, err := s.handle("administrator", in); err != web.ErrConflict || len(comment) != 0 {
 		t.Fatal("stale approval", err)
 	}
 	in.Revision = head

@@ -1,147 +1,31 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/environments/web"
+
 	"crypto/rand"
-	"crypto/tls"
 
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/environments"
-	"github.com/qlab-platform/qlab-core/internal/identity"
 	"github.com/qlab-platform/qlab-core/internal/workloads"
 
-	_ "embed"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"net"
-	"net/http"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
-//go:embed env.html
-var envHTML []byte
-
 type envServer struct {
 	api
-	tenants    []string
-	host, auth string
+	tenants []string
 }
-type edit struct {
-	Tenant, App, Revision, Mode, Action, Deployment string
-	Variables, Secrets                              environments.Variables
-	PR                                              int
-	Base                                            string
-}
-
-func (s envServer) login(w http.ResponseWriter, r *http.Request) string {
-	req, _ := http.NewRequestWithContext(r.Context(), "GET", s.auth, nil)
-	req.Header.Set("Cookie", r.Header.Get("Cookie"))
-	req.Header.Set("X-Forwarded-Host", s.host)
-	req.Header.Set("X-Forwarded-Proto", "https")
-	req.Header.Set("X-Forwarded-Uri", "/")
-	req.Header.Set("X-Forwarded-Method", "GET")
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	req.Header.Set("X-Forwarded-For", ip)
-	req.Header.Set("Accept", "text/html")
-	client := http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := client.Do(req)
-	if err != nil {
-		http.Error(w, "SSO unavailable", 503)
-		return ""
-	}
-	defer res.Body.Close()
-	user := res.Header.Get("Remote-User")
-	if res.StatusCode == 200 && identity.Login.MatchString(user) {
-		return user
-	}
-	if r.Method == "GET" && res.StatusCode >= 300 && res.StatusCode < 400 {
-		location := res.Header.Get("Location")
-		if strings.HasPrefix(location, "https://auth."+strings.TrimPrefix(s.url, "https://git.")+"/") {
-			http.Redirect(w, r, location, 302)
-			return ""
-		}
-	}
-	http.Error(w, "Sign in again", 401)
-	return ""
-}
-
-func (s envServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-	if r.Method == "GET" && r.URL.Path == "/healthz" {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	if r.Host != s.host {
-		http.Error(w, "Invalid host", 403)
-		return
-	}
-	if r.Method == "GET" && r.URL.Path == "/ui.js" {
-		w.Header().Set("Content-Type", "text/javascript")
-		w.Write(envJS)
-		return
-	}
-	if r.Method == "POST" && (r.Header.Get("Origin") != "https://"+s.host || r.Header.Get("Content-Type") != "application/json") {
-		http.Error(w, "Invalid origin", 403)
-		return
-	}
-	user := s.login(w, r)
-	if user == "" {
-		return
-	}
-	if r.Method == "GET" && r.URL.Path == "/" {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(envHTML)
-		return
-	}
-	if r.Method != "POST" || r.URL.Path != "/api" {
-		http.NotFound(w, r)
-		return
-	}
-	var in edit
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512<<10))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&in) != nil {
-		http.Error(w, "Invalid request", 400)
-		return
-	}
-	result, err := s.handle(user, in)
-	if err != nil {
-		if errors.Is(err, errDenied) {
-			http.Error(w, "Нет доступа к этому разделу", 403)
-			return
-		}
-		if errors.Is(err, errConflict) {
-			http.Error(w, "PR или main изменился. Обновите страницу и проверьте изменения заново.", 409)
-			return
-		}
-		if errors.Is(err, errInvalid) {
-			http.Error(w, err.Error(), 422)
-			return
-		}
-		fmt.Fprintln(os.Stderr, "env request", in.Action, err)
-		http.Error(w, "Ошибка Git или SOPS. Проверьте конфигурацию.", 502)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(result)
-}
-
-//go:embed env.js
-var envJS []byte
-var errDenied = errors.New("access denied")
-var errConflict = errors.New("stale revision")
-var errInvalid = errors.New("Проверьте данные")
+type edit = web.Edit
 
 func (s envServer) handle(user string, in edit) (M, error) {
 	if in.Action == "list" {
@@ -156,7 +40,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 		return M{"user": user, "access": access, "git": s.url}, nil
 	}
 	if !slices.Contains(s.tenants, in.Tenant) || (in.Mode != "envs" && in.Mode != "deployments") || s.authorize(in.Tenant, in.Mode, user) != nil {
-		return nil, errDenied
+		return nil, web.ErrDenied
 	}
 	rev, files, err := s.snapshot(in.Tenant)
 	if err != nil {
@@ -194,15 +78,15 @@ func (s envServer) handle(user string, in edit) (M, error) {
 		return M{"apps": apps, "rev": rev}, nil
 	}
 	if !label.MatchString(in.App) {
-		return nil, errInvalid
+		return nil, web.ErrInvalid
 	}
 	file := "apps/" + in.App + ".yaml"
 	out := M{"rev": rev}
 	if in.Action == "save" && rev != in.Revision {
-		return nil, errConflict
+		return nil, web.ErrConflict
 	}
 	if in.Action == "approve" && in.PR <= 0 {
-		return nil, errInvalid
+		return nil, web.ErrInvalid
 	}
 	if (in.Action == "read" || in.Action == "approve") && in.PR > 0 {
 		var pr pull
@@ -210,7 +94,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 			return nil, err
 		}
 		if pr.Number != in.PR || pr.State != "open" || pr.Draft || pr.Base.SHA != rev || in.Base != rev || pr.Head.Repo.ID == 0 || pr.Head.Repo.ID != pr.Base.Repo.ID || pr.Base.Ref != "main" || pr.MergeBase != rev {
-			return nil, errConflict
+			return nil, web.ErrConflict
 		}
 		before := files
 		files, err = s.tree(path, pr.Head.SHA)
@@ -222,17 +106,17 @@ func (s envServer) handle(user string, in edit) (M, error) {
 		out["canApprove"] = scoped
 		if in.Action == "approve" {
 			if !scoped {
-				return nil, errDenied
+				return nil, web.ErrDenied
 			}
 			if pr.Head.SHA != in.Revision {
-				return nil, errConflict
+				return nil, web.ErrConflict
 			}
 			roles, e := s.deploymentRoles(in.Tenant, before, files)
 			if e != nil {
-				return nil, errInvalid
+				return nil, web.ErrInvalid
 			}
 			if e = s.validateChanges(in.Tenant, "deployments", path, before, files); e != nil {
-				return nil, errInvalid
+				return nil, web.ErrInvalid
 			}
 			body := s.approvalBody(in.Tenant, pr, user)
 			endpoint := fmt.Sprintf("%s/issues/%d/comments", path, pr.Number)
@@ -269,7 +153,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 			return out, nil
 		}
 		if len(in.Deployment) > 65536 || s.allowed(in.Tenant, "deployments", in.App, nil, []byte(in.Deployment)) != nil {
-			return nil, fmt.Errorf("%w: image, port, replicas, resources", errInvalid)
+			return nil, fmt.Errorf("%w: image, port, replicas, resources", web.ErrInvalid)
 		}
 		add(file, []byte(in.Deployment))
 	} else {
@@ -284,7 +168,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 			}
 			var cfg workloads.Deployment
 			if config.Decode(b, &cfg) != nil {
-				return nil, errInvalid
+				return nil, web.ErrInvalid
 			}
 			out["port"] = cfg.Port
 			out["variables"] = v
@@ -292,14 +176,14 @@ func (s envServer) handle(user string, in edit) (M, error) {
 			return out, nil
 		}
 		if in.Variables == nil || in.Secrets == nil || in.Variables.Check() != nil || in.Secrets.Check() != nil {
-			return nil, fmt.Errorf("%w: недопустимое имя или значение", errInvalid)
+			return nil, fmt.Errorf("%w: недопустимое имя или значение", web.ErrInvalid)
 		}
 		for key := range in.Variables {
 			if _, ok := in.Secrets[key]; ok {
-				return nil, errInvalid
+				return nil, web.ErrInvalid
 			}
 			if _, ok := sec[key]; ok {
-				return nil, fmt.Errorf("%w: секрет нельзя публиковать как обычную переменную", errInvalid)
+				return nil, fmt.Errorf("%w: секрет нельзя публиковать как обычную переменную", web.ErrInvalid)
 			}
 		}
 		if !maps.Equal(v, in.Variables) {
@@ -307,7 +191,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 			if len(in.Variables) > 0 {
 				b, e = yaml.Marshal(in.Variables)
 				if e != nil || len(b) > 65536 {
-					return nil, errInvalid
+					return nil, web.ErrInvalid
 				}
 			}
 			add("envs/"+in.App+".yaml", b)
@@ -328,7 +212,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 		}
 	}
 	if in.Action != "save" || len(changes) == 0 {
-		return nil, fmt.Errorf("%w: нет изменений", errInvalid)
+		return nil, fmt.Errorf("%w: нет изменений", web.ErrInvalid)
 	}
 	title := fmt.Sprintf("%s · %s · %s", in.Mode, in.App, user)
 	return s.createPR(in.Tenant, rev, title, changes)
@@ -356,9 +240,8 @@ func ServeEnvs() error {
 		return err
 	}
 	d := os.Getenv("CREDENTIALS_DIRECTORY")
-	handler := envServer{a, tenants, environments.EditorHost(a.url), "http://authelia.qlab-auth.svc.cluster.local:9091/api/authz/forward-auth"}
-	srv := http.Server{Addr: ":8444", Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 30 * time.Second, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13}}
-	return srv.ListenAndServeTLS(d+"/env.crt", d+"/env.key")
+	handler := web.Server{GitURL: a.url, Host: environments.EditorHost(a.url), Auth: "http://authelia.qlab-auth.svc.cluster.local:9091/api/authz/forward-auth", Handle: envServer{a, tenants}.handle}
+	return handler.Serve(d)
 }
 
 // The comparison dialog covers exactly one app and one editor.

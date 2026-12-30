@@ -130,32 +130,6 @@ func TestEnvironmentPermissions(t *testing.T) {
 	}
 }
 
-func TestWebRejectsForgedIdentity(t *testing.T) {
-	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Remote-User") != "" {
-			t.Error("forwarded untrusted identity")
-		}
-		w.WriteHeader(http.StatusUnauthorized)
-	}))
-	defer auth.Close()
-	s := envServer{host: "envs.self.qlab.test", auth: auth.URL}
-	for _, same := range []bool{false, true} {
-		r := httptest.NewRequest("POST", "https://"+s.host+"/api", strings.NewReader("{}"))
-		r.Header.Set("Remote-User", "administrator")
-		r.Header.Set("Content-Type", "application/json")
-		want := 403
-		if same {
-			r.Header.Set("Origin", "https://"+s.host)
-			want = 401
-		}
-		w := httptest.NewRecorder()
-		s.ServeHTTP(w, r)
-		if w.Code != want {
-			t.Fatal(w.Code)
-		}
-	}
-}
-
 func TestWebApproval(t *testing.T) {
 	a := api{key: "fixture"}
 	p := pull{Number: 8}
