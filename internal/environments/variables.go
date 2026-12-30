@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
 	"filippo.io/age"
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
@@ -53,9 +55,32 @@ func SecretName(app string, raw []byte) string {
 }
 
 func Inject(root *os.Root, app string, deploy M) error {
-	template := deploy["spec"].(M)["template"].(M)
-	c := template["spec"].(M)["containers"].([]any)[0].(M)
-	c["env"] = []M{{"name": "PORT", "value": strconv.FormatInt(c["ports"].([]any)[0].(M)["containerPort"].(int64), 10)}}
+	raw, found, err := unstructured.NestedFieldNoCopy(deploy, "spec", "template", "spec", "containers")
+	containers, ok := raw.([]any)
+	if err != nil || !found || !ok {
+		return errors.New("missing deployment containers")
+	}
+	var c M
+	for _, item := range containers {
+		candidate, _ := item.(M)
+		if candidate["name"] == "app" {
+			c = candidate
+			break
+		}
+	}
+	ports, _ := c["ports"].([]any)
+	var httpPort int64
+	for _, item := range ports {
+		port, _ := item.(M)
+		if port["name"] == "http" {
+			httpPort, _ = port["containerPort"].(int64)
+			break
+		}
+	}
+	if httpPort < 1 || httpPort > 65535 {
+		return errors.New("missing application HTTP port")
+	}
+	c["env"] = []M{{"name": "PORT", "value": strconv.FormatInt(httpPort, 10)}}
 	var refs []M
 	for _, folder := range []string{"envs", "secrets"} {
 		path := folder + "/" + app + ".yaml"

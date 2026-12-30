@@ -121,3 +121,23 @@ func TestDeploymentApprovals(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvironmentUsesNamedAppAndPort(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	app := M{"name": "app", "ports": []any{M{"name": "metrics", "containerPort": int64(9091)}, M{"name": "http", "containerPort": int64(8080)}}}
+	sidecar := M{"name": "sidecar"}
+	deploy := M{"spec": M{"template": M{"spec": M{"containers": []any{sidecar, app}}}}}
+	if err = environments.Inject(root, "shop", deploy); err != nil {
+		t.Fatal(err)
+	}
+	if sidecar["env"] != nil || app["env"].([]M)[0]["value"] != "8080" {
+		t.Fatal("incorrect injection target")
+	}
+	if environments.Inject(root, "shop", M{}) == nil {
+		t.Fatal("accepted missing containers")
+	}
+}
