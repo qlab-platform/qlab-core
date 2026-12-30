@@ -9,10 +9,10 @@ import (
 func (a api) snapshot(tenant string) (string, tree, error) {
 	path := "/repos/" + tenant + "/deployments"
 	var branch struct{ Commit struct{ ID string } }
-	if err := a.call("GET", path+"/branches/main", nil, &branch); err != nil {
+	if err := a.Call("GET", path+"/branches/main", nil, &branch); err != nil {
 		return "", nil, err
 	}
-	files, err := a.tree(path, branch.Commit.ID)
+	files, err := a.Tree(path, branch.Commit.ID)
 	return branch.Commit.ID, files, err
 }
 func (a api) envFiles(tenant, app string, files tree) (environments.Variables, environments.Variables, error) {
@@ -24,7 +24,7 @@ func (a api) envFiles(tenant, app string, files tree) (environments.Variables, e
 		if !ok {
 			return nil, nil
 		}
-		return a.blob("/repos/"+tenant+"/deployments", f)
+		return a.Blob("/repos/"+tenant+"/deployments", f)
 	}
 	raw, err := load("envs")
 	if err != nil {

@@ -19,7 +19,7 @@ func ControlEdge() error {
 	if err != nil {
 		return err
 	}
-	domain := strings.TrimPrefix(a.url, "https://git.")
+	domain := strings.TrimPrefix(a.URL, "https://git.")
 	return gateway.Control(selfNS, heartbeat, a.nodes, func() (map[string]gateway.Target, error) { return gatewayRoutes(domain, a, tenants) })
 }
 

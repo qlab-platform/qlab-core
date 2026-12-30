@@ -77,7 +77,7 @@ func publicationRoles(before, after tree) []string {
 	return roles
 }
 func (a api) challenge(tenant, z string) string {
-	return fmt.Sprintf("qlab-verify=%x", sha256.Sum256([]byte(a.url+"/"+tenant+"/publications/"+z)))
+	return fmt.Sprintf("qlab-verify=%x", sha256.Sum256([]byte(a.URL+"/"+tenant+"/publications/"+z)))
 }
 func verifyZone(z, token string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -98,7 +98,7 @@ func verifyZone(z, token string) bool {
 	return found
 }
 func (a api) checkDomains(tenant, path string, before, after tree, pr int) error {
-	base := strings.TrimPrefix(a.url, "https://git.")
+	base := strings.TrimPrefix(a.URL, "https://git.")
 	claims := map[string]bool{}
 	hosts := map[string]bool{}
 	for k, f := range after {
@@ -109,7 +109,7 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 		if k != "domains/"+z+".yaml" || !validZone(z, base) {
 			return errors.New("use domains/<registrable-domain>.yaml")
 		}
-		b, err := a.blob(path, f)
+		b, err := a.Blob(path, f)
 		if err != nil {
 			return err
 		}
@@ -122,7 +122,7 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 			endpoint := fmt.Sprintf("%s/issues/%d/comments", path, pr)
 			body := fmt.Sprintf("Verify domain ownership before merging. Add DNS record\n\n`%s TXT %s`\n\nKeep this TXT record while using the domain.", "_qlab-verification."+z, a.challenge(tenant, z))
 			var comments []struct{ Body string }
-			if err = a.call("GET", endpoint+"?limit=50", nil, &comments); err != nil {
+			if err = a.Call("GET", endpoint+"?limit=50", nil, &comments); err != nil {
 				return err
 			}
 			for _, comment := range comments {
@@ -131,7 +131,7 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 				}
 			}
 			if len(comments) < 50 {
-				if err = a.call("POST", endpoint, M{"body": body}, nil); err != nil {
+				if err = a.Call("POST", endpoint, M{"body": body}, nil); err != nil {
 					return err
 				}
 			}
@@ -142,7 +142,7 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 		if f.SHA == "" || !strings.HasPrefix(k, "routes/") {
 			continue
 		}
-		b, err := a.blob(path, f)
+		b, err := a.Blob(path, f)
 		if err != nil {
 			return err
 		}
@@ -166,10 +166,10 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 func (a api) edgeSnapshot(slug string) (map[string][]byte, error) {
 	path := "/repos/" + slug
 	var ref struct{ Commit struct{ ID string } }
-	if err := a.call("GET", path+"/branches/main", nil, &ref); err != nil {
+	if err := a.Call("GET", path+"/branches/main", nil, &ref); err != nil {
 		return nil, err
 	}
-	files, err := a.tree(path, ref.Commit.ID)
+	files, err := a.Tree(path, ref.Commit.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (a api) edgeSnapshot(slug string) (map[string][]byte, error) {
 		if !strings.HasSuffix(k, ".yaml") {
 			continue
 		}
-		b, err := a.blob(path, f)
+		b, err := a.Blob(path, f)
 		if err != nil {
 			return nil, err
 		}

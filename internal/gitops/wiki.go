@@ -13,7 +13,7 @@ import (
 var pages embed.FS
 
 func (a api) wikiContent(raw []byte) []byte {
-	return []byte(strings.ReplaceAll(string(raw), "{{DOMAIN}}", strings.TrimPrefix(a.url, "https://git.")))
+	return []byte(strings.ReplaceAll(string(raw), "{{DOMAIN}}", strings.TrimPrefix(a.URL, "https://git.")))
 }
 
 func (a api) wiki() error {
@@ -34,9 +34,9 @@ func (a api) wiki() error {
 		var current struct {
 			Content []byte `json:"content_base64"`
 		}
-		err = a.call("GET", page, nil, &current)
+		err = a.Call("GET", page, nil, &current)
 		if err == notFound {
-			err = a.call("POST", root+"/new", body, nil)
+			err = a.Call("POST", root+"/new", body, nil)
 		} else if err == nil {
 			// Migrate only unedited pages from the previous release.
 			original := map[string][]string{
@@ -51,7 +51,7 @@ func (a api) wiki() error {
 				"Deployment":   {"a4a3acbf8c1dc29a2cc9d2227f5e0f0ee9ccbce77c71973eae9c8c40da6b54d5", "4d825b88768201019e467c0a4f85873370e50a6d6c4ca26138db1af6d618bb32", "fc1d8daab6379459917375d2723e11a5a584dd1158297b53359ea40ed949fc04", "896e68abbaeed4f86ebdc8eafd3264865e867732aa81d89ae8038e74350bd30d"},
 			}
 			if string(raw) != string(current.Content) && slices.Contains(original[name], fmt.Sprintf("%x", sha256.Sum256(current.Content))) {
-				err = a.call("PATCH", page, body, nil)
+				err = a.Call("PATCH", page, body, nil)
 			}
 		}
 		if err != nil {

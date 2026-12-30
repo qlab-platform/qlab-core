@@ -16,11 +16,11 @@ func (a api) exposure(tenant, kind string, after tree) error {
 		files := after
 		if k != kind {
 			var branch struct{ Commit struct{ ID string } }
-			if err := a.call("GET", path+"/branches/main", nil, &branch); err != nil {
+			if err := a.Call("GET", path+"/branches/main", nil, &branch); err != nil {
 				return err
 			}
 			var err error
-			files, err = a.tree(path, branch.Commit.ID)
+			files, err = a.Tree(path, branch.Commit.ID)
 			if err != nil {
 				return err
 			}
@@ -29,7 +29,7 @@ func (a api) exposure(tenant, kind string, after tree) error {
 			if f.SHA == "" || !strings.HasSuffix(key, ".yaml") {
 				continue
 			}
-			b, err := a.blob(path, f)
+			b, err := a.Blob(path, f)
 			if err != nil {
 				return err
 			}

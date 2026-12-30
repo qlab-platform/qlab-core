@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
+
 	"crypto/rand"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
@@ -29,7 +31,7 @@ const edgeRepo = "/repos/qlab/gateways"
 
 func (a api) writeNode(name string, n gateway.Node, remove bool) error {
 	var ref struct{ Commit struct{ ID string } }
-	if err := a.call("GET", edgeRepo+"/branches/main", nil, &ref); err != nil {
+	if err := a.Call("GET", edgeRepo+"/branches/main", nil, &ref); err != nil {
 		return err
 	}
 	path := "nodes/" + name + ".yaml"
@@ -37,7 +39,7 @@ func (a api) writeNode(name string, n gateway.Node, remove bool) error {
 		SHA     string
 		Content []byte
 	}
-	err := a.call("GET", edgeRepo+"/contents/"+path+"?ref="+ref.Commit.ID, nil, &curr)
+	err := a.Call("GET", edgeRepo+"/contents/"+path+"?ref="+ref.Commit.ID, nil, &curr)
 	if err != nil && err != notFound {
 		return err
 	}
@@ -65,21 +67,21 @@ func (a api) writeNode(name string, n gateway.Node, remove bool) error {
 	}
 	branch := "edge-" + strings.ToLower(rand.Text())
 	title := "Configure gateway " + name
-	if err = a.call("POST", edgeRepo+"/branches", M{"old_ref_name": ref.Commit.ID, "new_branch_name": branch}, nil); err != nil {
+	if err = a.Call("POST", edgeRepo+"/branches", M{"old_ref_name": ref.Commit.ID, "new_branch_name": branch}, nil); err != nil {
 		return err
 	}
 	var commit struct{ Commit struct{ SHA string } }
-	if err = a.call("POST", edgeRepo+"/contents", M{"branch": branch, "message": title, "files": []M{file}}, &commit); err != nil {
+	if err = a.Call("POST", edgeRepo+"/contents", M{"branch": branch, "message": title, "files": []M{file}}, &commit); err != nil {
 		return err
 	}
 	var pr pull
-	if err = a.call("POST", edgeRepo+"/pulls", M{"base": "main", "head": branch, "title": title}, &pr); err != nil {
+	if err = a.Call("POST", edgeRepo+"/pulls", M{"base": "main", "head": branch, "title": title}, &pr); err != nil {
 		return err
 	}
-	if pr.Base.SHA != ref.Commit.ID || pr.Head.SHA != commit.Commit.SHA || !shaPattern.MatchString(pr.Head.SHA) {
+	if pr.Base.SHA != ref.Commit.ID || pr.Head.SHA != commit.Commit.SHA || !forgejo.ValidRevision(pr.Head.SHA) {
 		return fmt.Errorf("review gateway PR #%d manually", pr.Number)
 	}
-	return a.call("POST", fmt.Sprintf("%s/pulls/%d/merge", edgeRepo, pr.Number), M{"Do": "fast-forward-only", "head_commit_id": pr.Head.SHA, "delete_branch_after_merge": true}, nil)
+	return a.Call("POST", fmt.Sprintf("%s/pulls/%d/merge", edgeRepo, pr.Number), M{"Do": "fast-forward-only", "head_commit_id": pr.Head.SHA, "delete_branch_after_merge": true}, nil)
 }
 func Gateway(args []string) error {
 	if len(args) < 1 {
@@ -141,7 +143,7 @@ func Gateway(args []string) error {
 	if err != nil {
 		return err
 	}
-	domain := strings.TrimPrefix(a.url, "https://git.")
+	domain := strings.TrimPrefix(a.URL, "https://git.")
 	var installed string
 	switch args[0] {
 	case "upgrade":
@@ -298,7 +300,7 @@ func installEdge(resources applier, image string, names []string) error {
 				return "", nil, err
 			}
 			nodes, err := a.nodes()
-			return strings.TrimPrefix(a.url, "https://git."), nodes, err
+			return strings.TrimPrefix(a.URL, "https://git."), nodes, err
 		},
 		DeployController: func(trust map[string][]byte) error { return deployController(resources, image, names, trust) },
 	}

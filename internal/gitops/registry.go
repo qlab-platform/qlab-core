@@ -17,11 +17,11 @@ import (
 func (a api) registry(tenant string) error {
 	org := "/orgs/" + tenant
 	var info struct{ Visibility string }
-	if err := a.call("GET", org, nil, &info); err != nil {
+	if err := a.Call("GET", org, nil, &info); err != nil {
 		return err
 	}
 	if info.Visibility != "private" {
-		if err := a.call("PATCH", org, M{"visibility": "private"}, &info); err != nil {
+		if err := a.Call("PATCH", org, M{"visibility": "private"}, &info); err != nil {
 			return err
 		}
 		if info.Visibility != "private" {
@@ -33,7 +33,7 @@ func (a api) registry(tenant string) error {
 		ID               int
 		Name, Permission string
 	}
-	if err := a.call("GET", org+"/teams?limit=50", nil, &teams); err != nil {
+	if err := a.Call("GET", org+"/teams?limit=50", nil, &teams); err != nil {
 		return err
 	}
 	var team struct {
@@ -46,7 +46,7 @@ func (a api) registry(tenant string) error {
 		}
 	}
 	if team.ID == 0 {
-		if err := a.call("POST", org+"/teams", M{"name": name, "permission": "read", "units": []string{"repo.packages"}}, &team); err != nil {
+		if err := a.Call("POST", org+"/teams", M{"name": name, "permission": "read", "units": []string{"repo.packages"}}, &team); err != nil {
 			return err
 		}
 	}
@@ -58,7 +58,7 @@ func (a api) registry(tenant string) error {
 	token, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		// Never mint a credential for an account pre-existing outside bootstrap.
-		if err = a.call("GET", "/users/"+user, nil, nil); err != notFound {
+		if err = a.Call("GET", "/users/"+user, nil, nil); err != notFound {
 			return fmt.Errorf("registry account conflict for %s", user)
 		}
 		if _, err = cli("create", "--username", user, "--email", user+"@qlab.invalid", "--random-password", "--random-password-length", "48", "--must-change-password=false", "--restricted"); err != nil {
@@ -74,10 +74,10 @@ func (a api) registry(tenant string) error {
 	} else if err != nil {
 		return err
 	}
-	if err = a.call("PUT", fmt.Sprintf("/teams/%d/members/%s", team.ID, user), nil, nil); err != nil {
+	if err = a.Call("PUT", fmt.Sprintf("/teams/%d/members/%s", team.ID, user), nil, nil); err != nil {
 		return err
 	}
-	host := strings.TrimPrefix(a.url, "https://")
+	host := strings.TrimPrefix(a.URL, "https://")
 	auth := base64.StdEncoding.EncodeToString([]byte(user + ":" + strings.TrimSpace(string(token))))
 	data, err := json.Marshal(M{"auths": M{host + "/" + tenant: M{"auth": auth}}})
 	if err != nil {

@@ -14,17 +14,17 @@ import (
 )
 
 func (a api) ensure(path, post string, body M) error {
-	err := a.call("GET", path, nil, nil)
+	err := a.Call("GET", path, nil, nil)
 	if err == notFound {
-		return a.call("POST", post, body, nil)
+		return a.Call("POST", post, body, nil)
 	}
 	return err
 }
 func (a api) file(slug, name, content string) error {
 	path := "/repos/" + slug + "/contents/" + name
-	err := a.call("GET", path, nil, nil)
+	err := a.Call("GET", path, nil, nil)
 	if err == notFound {
-		return a.call("POST", path, M{"branch": "main", "message": "Initialize " + name, "content": base64.StdEncoding.EncodeToString([]byte(content))}, nil)
+		return a.Call("POST", path, M{"branch": "main", "message": "Initialize " + name, "content": base64.StdEncoding.EncodeToString([]byte(content))}, nil)
 	}
 	return err
 }
@@ -44,13 +44,13 @@ func (a api) org(org, team string, names []string) (string, error) {
 		ID         int
 		Permission string
 	}
-	if err := a.call("GET", path+"/teams?limit=50", nil, &orgTeams); err != nil {
+	if err := a.Call("GET", path+"/teams?limit=50", nil, &orgTeams); err != nil {
 		return "", err
 	}
 	authorized := false
 	for _, t := range orgTeams {
 		if t.Permission == "owner" {
-			if err := a.call("GET", "/teams/"+strconv.Itoa(t.ID)+"/members?limit=50", nil, &owners); err != nil {
+			if err := a.Call("GET", "/teams/"+strconv.Itoa(t.ID)+"/members?limit=50", nil, &owners); err != nil {
 				return "", err
 			}
 			for _, u := range owners {
@@ -68,7 +68,7 @@ func (a api) org(org, team string, names []string) (string, error) {
 			ID   int
 			Name string
 		}
-		if err := a.call("GET", path+"/teams?limit=50", nil, &teams); err != nil {
+		if err := a.Call("GET", path+"/teams?limit=50", nil, &teams); err != nil {
 			return "", err
 		}
 		for _, t := range teams {
@@ -80,7 +80,7 @@ func (a api) org(org, team string, names []string) (string, error) {
 	}
 	id, err := teamID()
 	if err == notFound {
-		if err = a.call("POST", path+"/teams", M{"name": team, "permission": "write", "units": []string{"repo.code", "repo.issues", "repo.pulls", "repo.wiki"}}, nil); err != nil {
+		if err = a.Call("POST", path+"/teams", M{"name": team, "permission": "write", "units": []string{"repo.code", "repo.issues", "repo.pulls", "repo.wiki"}}, nil); err != nil {
 			return "", err
 		}
 		id, err = teamID()
@@ -97,7 +97,7 @@ func (a api) org(org, team string, names []string) (string, error) {
 				Description string
 				Default     string `json:"default_branch"`
 			}
-			if err = a.call("GET", rp, nil, &existing); err == nil {
+			if err = a.Call("GET", rp, nil, &existing); err == nil {
 				if existing.Description != "QLab · access" || existing.Default != "main" {
 					return "", fmt.Errorf("refusing to adopt %s", slug)
 				}
@@ -109,13 +109,13 @@ func (a api) org(org, team string, names []string) (string, error) {
 			return "", err
 		}
 		var info struct{ Private bool }
-		if err = a.call("GET", rp, nil, &info); err != nil {
+		if err = a.Call("GET", rp, nil, &info); err != nil {
 			return "", err
 		}
 		if !public && !info.Private {
 			return "", fmt.Errorf("refusing public repository %s", slug)
 		}
-		if err = a.call("PATCH", rp, M{"has_wiki": true, "has_actions": false, "globally_editable_wiki": false}, nil); err != nil {
+		if err = a.Call("PATCH", rp, M{"has_wiki": true, "has_actions": false, "globally_editable_wiki": false}, nil); err != nil {
 			return "", err
 		}
 		// Initialize and protect main before granting members write access.
@@ -129,12 +129,12 @@ func (a api) org(org, team string, names []string) (string, error) {
 				return "", err
 			}
 		}
-		if err = a.call("PUT", "/teams/"+id+"/repos/"+slug, nil, nil); err != nil {
+		if err = a.Call("PUT", "/teams/"+id+"/repos/"+slug, nil, nil); err != nil {
 			return "", err
 		}
 	}
-	if err = a.call("GET", "/users/administrator", nil, nil); err == nil {
-		if err = a.call("PUT", "/teams/"+id+"/members/administrator", nil, nil); err != nil {
+	if err = a.Call("GET", "/users/administrator", nil, nil); err == nil {
+		if err = a.Call("PUT", "/teams/"+id+"/members/administrator", nil, nil); err != nil {
 			return "", err
 		}
 	} else if err != notFound {
@@ -153,14 +153,14 @@ func (a api) protect(slug, team string) error {
 		rule["merge_whitelist_teams"] = []string{}
 		rule["merge_whitelist_usernames"] = []string{bot}
 	}
-	err := a.call("GET", path+"/main", nil, nil)
+	err := a.Call("GET", path+"/main", nil, nil)
 	if err == notFound {
-		return a.call("POST", path, rule, nil)
+		return a.Call("POST", path, rule, nil)
 	}
 	if err != nil {
 		return err
 	}
-	return a.call("PATCH", path+"/main", rule, nil)
+	return a.Call("PATCH", path+"/main", rule, nil)
 }
 
 func directory() (Directory, error) {

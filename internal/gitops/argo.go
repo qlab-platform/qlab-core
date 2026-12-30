@@ -155,7 +155,7 @@ spec:
 	return nil
 }
 func app(a api, slug, ns, name string, kinds []M) error {
-	url := a.url + "/" + slug + ".git"
+	url := a.URL + "/" + slug + ".git"
 	key, err := token("reader", "read:repository")
 	if err != nil {
 		return err

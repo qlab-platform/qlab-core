@@ -3,7 +3,6 @@ package gitops
 import (
 	"crypto/rand"
 	"errors"
-	"net/http"
 	"os"
 	"strings"
 
@@ -36,8 +35,8 @@ func token(name, scopes string) (string, error) {
 }
 
 type api struct {
-	url, key, approvalKey string
-	client                *http.Client
+	forgejo.Client
+	approvalKey string
 }
 
 func connect() (api, error) {
@@ -52,7 +51,7 @@ func connect() (api, error) {
 	if err != nil {
 		return a, err
 	}
-	a.key, err = token("owner", "write:organization,write:repository,read:user,write:issue")
+	a.Token, err = token("owner", "write:organization,write:repository,read:user,write:issue")
 	return a, err
 }
 
@@ -78,9 +77,5 @@ var notFound = forgejo.NotFound
 
 func connection(config, cert, ip string) (api, error) {
 	c, err := forgejo.New(config, cert, ip)
-	return api{url: c.URL, client: c.HTTP}, err
-}
-
-func (a api) call(method, path string, in, out any) error {
-	return (forgejo.Client{URL: a.url, Token: a.key, HTTP: a.client}).Call(method, path, in, out)
+	return api{Client: c}, err
 }

@@ -49,12 +49,12 @@ func installPlatform(extra string, resources applier) error {
 	if err != nil {
 		return err
 	}
-	if err = registry.ConfigureNode(strings.TrimPrefix(a.url, "https://"), dir); err != nil {
+	if err = registry.ConfigureNode(strings.TrimPrefix(a.URL, "https://"), dir); err != nil {
 		return err
 	}
 	// Endpoints may lag behind the Deployment rollout at Traefik.
 	for attempt := 0; attempt < 30; attempt++ {
-		err = a.call("GET", "/version", nil, nil)
+		err = a.Call("GET", "/version", nil, nil)
 		if err == nil {
 			break
 		}
@@ -84,7 +84,7 @@ func installPlatform(extra string, resources applier) error {
 	}
 	admin := d.Users["administrator"]
 	admin.Groups = []string{"forgejo-admins", "administrators"}
-	if err = installCore(a.url, admin); err != nil {
+	if err = installCore(a.URL, admin); err != nil {
 		return err
 	}
 	if err = app(a, repo, "qlab-auth", "qlab-users", []M{{"group": "", "kind": "Secret"}}); err != nil {
@@ -109,7 +109,7 @@ func installPlatform(extra string, resources applier) error {
 		return err
 	}
 
-	fmt.Println("Repositories ready", a.url+"/qlab/users")
+	fmt.Println("Repositories ready", a.URL+"/qlab/users")
 	return state.Save(dir+"/enabled", []byte("qlab/users\n"))
 }
 func installServices(resources applier, a api, tenants []string) error {
@@ -145,11 +145,11 @@ func installServices(resources applier, a api, tenants []string) error {
 	if err != nil {
 		return err
 	}
-	pair, err := certificates.LoadOrCreate(dir+"/env-tls.json", environments.EditorHost(a.url), &ca)
+	pair, err := certificates.LoadOrCreate(dir+"/env-tls.json", environments.EditorHost(a.URL), &ca)
 	if err != nil {
 		return err
 	}
-	edge, err := certificates.LoadOrCreate(dir+"/env-ingress.json", environments.EditorHost(a.url), &ca)
+	edge, err := certificates.LoadOrCreate(dir+"/env-ingress.json", environments.EditorHost(a.URL), &ca)
 	if err != nil {
 		return err
 	}
@@ -161,7 +161,7 @@ func installServices(resources applier, a api, tenants []string) error {
 	if err != nil {
 		return err
 	}
-	conf, err := json.Marshal(M{"Domain": strings.TrimPrefix(a.url, "https://git.")})
+	conf, err := json.Marshal(M{"Domain": strings.TrimPrefix(a.URL, "https://git.")})
 	if err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func installServices(resources applier, a api, tenants []string) error {
 	}
 	var grafana observability.GrafanaAccess
 	return (installer.Services{
-		Editor:        func() error { return environments.DeployEditor(resources, a.url, image, data, ca.Cert, edge) },
+		Editor:        func() error { return environments.DeployEditor(resources, a.URL, image, data, ca.Cert, edge) },
 		Workers:       func() error { return installWorkers(resources, image, tenants, data) },
 		Gateway:       func() error { return installEdge(resources, image, tenants) },
 		CheckGrafana:  grafana.Load,

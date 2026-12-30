@@ -77,7 +77,7 @@ func (c secretController) sync(tenant string) error {
 		if !label.MatchString(app) || path != "secrets/"+app+".yaml" || files["apps/"+app+".yaml"].SHA == "" {
 			return errors.New("unknown secret target")
 		}
-		raw, err := c.blob("/repos/"+tenant+"/deployments", f)
+		raw, err := c.Blob("/repos/"+tenant+"/deployments", f)
 		if err != nil {
 			return err
 		}

@@ -74,14 +74,14 @@ func ActionsTest(tenant, file string) error {
 		Default     string `json:"default_branch"`
 		Description string
 	}
-	if err = a.call("GET", repo, nil, &info); err != nil {
+	if err = a.Call("GET", repo, nil, &info); err != nil {
 		return err
 	}
 	if !info.Private || !info.Actions || info.Default != "main" || info.Description != "QLab · Forgejo Actions smoke test" {
 		return errors.New("expected private QLab diagnostic repository with Actions enabled")
 	}
 	var teams []struct{ Permission string }
-	if err = a.call("GET", repo+"/teams", nil, &teams); err != nil {
+	if err = a.Call("GET", repo+"/teams", nil, &teams); err != nil {
 		return err
 	}
 	for _, t := range teams {
@@ -94,7 +94,7 @@ func ActionsTest(tenant, file string) error {
 		return err
 	}
 	var flow struct{ Content string }
-	if err = a.call("GET", repo+"/contents/"+workflow+"?ref=main", nil, &flow); err != nil {
+	if err = a.Call("GET", repo+"/contents/"+workflow+"?ref=main", nil, &flow); err != nil {
 		return err
 	}
 	if flow.Content != base64.StdEncoding.EncodeToString([]byte(smokeFlow)) {
@@ -127,14 +127,14 @@ func ActionsTest(tenant, file string) error {
 		ID          int64
 	}
 	endpoint := repo + "/actions/runners"
-	if err = a.call("POST", endpoint, M{"name": name, "ephemeral": true}, &runner); err != nil {
+	if err = a.Call("POST", endpoint, M{"name": name, "ephemeral": true}, &runner); err != nil {
 		return err
 	}
 	if runner.ID <= 0 || runner.Token == "" || runner.UUID == "" {
 		return errors.New("no runner credentials")
 	}
 	defer func() {
-		if e := a.call("DELETE", fmt.Sprintf("%s/%d", endpoint, runner.ID), nil, nil); e != nil && e != notFound {
+		if e := a.Call("DELETE", fmt.Sprintf("%s/%d", endpoint, runner.ID), nil, nil); e != nil && e != notFound {
 			fmt.Fprintln(os.Stderr, e)
 		}
 	}()
@@ -143,13 +143,13 @@ func ActionsTest(tenant, file string) error {
 		return err
 	}
 	defer kubecli.Run(nil, "-n", ns, "delete", "secret", name, "--ignore-not-found")
-	container := M{"name": "runner", "image": "quay.io/argoproj/argocd:v3.6.7", "workingDir": "/work", "command": []string{"/opt/runner", "--config", "/etc/runner/config.yaml", "one-job", "--wait", "--url", a.url, "--uuid", runner.UUID, "--token-url", "file:/etc/runner/token", "--label", "qlab-smoke:host"},
+	container := M{"name": "runner", "image": "quay.io/argoproj/argocd:v3.6.7", "workingDir": "/work", "command": []string{"/opt/runner", "--config", "/etc/runner/config.yaml", "one-job", "--wait", "--url", a.URL, "--uuid", runner.UUID, "--token-url", "file:/etc/runner/token", "--label", "qlab-smoke:host"},
 		"env":             []M{{"name": "HOME", "value": "/work"}, {"name": "SSL_CERT_FILE", "value": "/etc/runner/ca.crt"}},
 		"resources":       M{"requests": M{"cpu": "20m", "memory": "32Mi"}, "limits": M{"cpu": "300m", "memory": "256Mi", "ephemeral-storage": "256Mi"}},
 		"securityContext": M{"runAsUser": 999, "runAsNonRoot": true, "readOnlyRootFilesystem": true, "allowPrivilegeEscalation": false, "capabilities": M{"drop": []string{"ALL"}}, "seccompProfile": M{"type": "RuntimeDefault"}},
 		"volumeMounts":    []M{{"name": "bin", "mountPath": "/opt/runner", "readOnly": true}, {"name": "config", "mountPath": "/etc/runner", "readOnly": true}, {"name": "work", "mountPath": "/work"}, {"name": "tmp", "mountPath": "/tmp"}}}
 	spec := M{"restartPolicy": "Never", "automountServiceAccountToken": false, "enableServiceLinks": false, "securityContext": M{"fsGroup": 999}, "activeDeadlineSeconds": 180,
-		"hostAliases": []M{{"ip": string(ip), "hostnames": []string{strings.TrimPrefix(a.url, "https://")}}}, "containers": []M{container}, "volumes": []M{{"name": "bin", "hostPath": M{"path": path, "type": "File"}}, {"name": "config", "secret": M{"secretName": name}}, {"name": "work", "emptyDir": M{"sizeLimit": "128Mi"}}, {"name": "tmp", "emptyDir": M{"sizeLimit": "32Mi"}}}}
+		"hostAliases": []M{{"ip": string(ip), "hostnames": []string{strings.TrimPrefix(a.URL, "https://")}}}, "containers": []M{container}, "volumes": []M{{"name": "bin", "hostPath": M{"path": path, "type": "File"}}, {"name": "config", "secret": M{"secretName": name}}, {"name": "work", "emptyDir": M{"sizeLimit": "128Mi"}}, {"name": "tmp", "emptyDir": M{"sizeLimit": "32Mi"}}}}
 	pod := manifests.Object("v1", "Pod", ns, name, spec)
 	pod["metadata"].(M)["labels"] = labels
 	if err = kubecli.Apply(pod); err != nil {
@@ -160,7 +160,7 @@ func ActionsTest(tenant, file string) error {
 		return err
 	}
 	var run struct{ ID int64 }
-	if err = a.call("POST", repo+"/actions/workflows/smoke.yaml/dispatches", M{"ref": "main", "return_run_info": true}, &run); err != nil {
+	if err = a.Call("POST", repo+"/actions/workflows/smoke.yaml/dispatches", M{"ref": "main", "return_run_info": true}, &run); err != nil {
 		return err
 	}
 	if run.ID == 0 {
@@ -173,7 +173,7 @@ func ActionsTest(tenant, file string) error {
 			Status string
 			URL    string `json:"html_url"`
 		}
-		if err = a.call("GET", fmt.Sprintf("%s/actions/runs/%d", repo, run.ID), nil, &result); err != nil {
+		if err = a.Call("GET", fmt.Sprintf("%s/actions/runs/%d", repo, run.ID), nil, &result); err != nil {
 			return err
 		}
 		switch result.Status {

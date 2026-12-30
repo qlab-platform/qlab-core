@@ -16,7 +16,7 @@ func (a api) mainUsers(slug string) ([]byte, error) {
 		Content []byte
 		Type    string
 	}
-	if err := a.call("GET", "/repos/"+slug+"/contents/users.yaml?ref=main", nil, &file); err != nil {
+	if err := a.Call("GET", "/repos/"+slug+"/contents/users.yaml?ref=main", nil, &file); err != nil {
 		return nil, err
 	}
 	if file.Type != "file" || len(file.Content) > 500000 {
@@ -42,7 +42,7 @@ func (a api) authorize(tenant, kind, user string) error {
 		Login      string
 		Prohibited bool `json:"prohibit_login"`
 	}
-	if err := a.call("GET", "/users/"+user, nil, &account); err != nil {
+	if err := a.Call("GET", "/users/"+user, nil, &account); err != nil {
 		return err
 	}
 	if account.Login != user || account.Prohibited {
@@ -88,7 +88,7 @@ func (a api) validateAccess(tenant, path string, before, after tree) error {
 			return errors.New("only users.yaml may change")
 		}
 	}
-	raw, err := a.blob(path, f)
+	raw, err := a.Blob(path, f)
 	if err != nil {
 		return err
 	}

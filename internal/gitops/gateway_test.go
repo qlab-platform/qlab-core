@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
+
 	"slices"
 	"testing"
 
@@ -46,7 +48,7 @@ func TestGatewayAccess(t *testing.T) {
 	if roles = publicationRoles(before, tree{}); !slices.Equal(roles, []string{"domains"}) {
 		t.Fatal(roles)
 	}
-	a := api{url: "https://git.example.ru"}
+	a := api{Client: forgejo.Client{URL: "https://git.example.ru"}}
 	if a.challenge("acme", "site.com") == a.challenge("demo", "site.com") {
 		t.Fatal("shared challenge")
 	}

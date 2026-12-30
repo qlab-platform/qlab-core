@@ -1,12 +1,13 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
+
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 	"time"
 
@@ -16,58 +17,16 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/workloads"
 )
 
-type entry struct {
-	Path, Mode, Type, SHA string
-	Size                  int
-}
-type tree map[string]entry
+type tree = forgejo.Tree
+type entry = forgejo.Entry
 
-var shaPattern = regexp.MustCompile("^[0-9a-f]{40}$")
-
-func (a api) tree(path, sha string) (tree, error) {
-	var res struct {
-		Tree      []entry
-		Truncated bool
-		Total     int `json:"total_count"`
-	}
-	if !shaPattern.MatchString(sha) {
-		return nil, errors.New("invalid revision")
-	}
-	if err := a.call("GET", path+"/git/trees/"+sha+"?recursive=true", nil, &res); err != nil {
-		return nil, err
-	}
-	if res.Truncated || len(res.Tree) != res.Total {
-		return nil, errors.New("incomplete tree")
-	}
-	files := tree{}
-	for _, f := range res.Tree {
-		if f.Type == "tree" {
-			continue
-		}
-		if f.Mode != "100644" || f.Type != "blob" || f.Size > 65536 || !shaPattern.MatchString(f.SHA) {
-			return nil, errors.New("unsupported file")
-		}
-		if _, found := files[f.Path]; found {
-			return nil, errors.New("duplicate path")
-		}
-		files[f.Path] = f
-	}
-	return files, nil
-}
-func (a api) blob(path string, f entry) ([]byte, error) {
-	var v struct{ Content string }
-	if err := a.call("GET", path+"/git/blobs/"+f.SHA, nil, &v); err != nil {
-		return nil, err
-	}
-	return base64.StdEncoding.DecodeString(v.Content)
-}
 func (a api) deployment(tenant, name string) (workloads.Deployment, error) {
 	var d workloads.Deployment
 	if !label.MatchString(name) {
 		return d, errors.New("invalid application")
 	}
 	var v struct{ Content string }
-	if err := a.call("GET", "/repos/"+tenant+"/deployments/contents/apps/"+name+".yaml?ref=main", nil, &v); err != nil {
+	if err := a.Call("GET", "/repos/"+tenant+"/deployments/contents/apps/"+name+".yaml?ref=main", nil, &v); err != nil {
 		return d, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(v.Content)
@@ -83,7 +42,7 @@ func (a api) allowed(tenant, kind, name string, old, next []byte) error {
 		if len(next) == 0 {
 			return errors.New("empty file")
 		}
-		if _, err := resources(strings.TrimPrefix(a.url, "https://git."), tenant, kind, name, next); err != nil {
+		if _, err := resources(strings.TrimPrefix(a.URL, "https://git."), tenant, kind, name, next); err != nil {
 			return err
 		}
 	}
@@ -145,7 +104,7 @@ func (a api) allowed(tenant, kind, name string, old, next []byte) error {
 	return nil
 }
 func (a api) review(tenant, kind string, pr pull) error {
-	if pr.Draft || pr.Base.Ref != "main" || pr.Head.Repo.ID == 0 || pr.Head.Repo.ID != pr.Base.Repo.ID || pr.MergeBase != pr.Base.SHA || !shaPattern.MatchString(pr.Head.SHA) {
+	if pr.Draft || pr.Base.Ref != "main" || pr.Head.Repo.ID == 0 || pr.Head.Repo.ID != pr.Base.Repo.ID || pr.MergeBase != pr.Base.SHA || !forgejo.ValidRevision(pr.Head.SHA) {
 		return nil
 	}
 	path := "/repos/" + tenant + "/" + kind
@@ -159,7 +118,7 @@ func (a api) review(tenant, kind string, pr pull) error {
 		if page > 1 {
 			endpoint += fmt.Sprintf("&page=%d", page)
 		}
-		if err := a.call("GET", endpoint, nil, &comments); err != nil {
+		if err := a.Call("GET", endpoint, nil, &comments); err != nil {
 			return err
 		}
 		for _, c := range comments {
@@ -178,11 +137,11 @@ func (a api) review(tenant, kind string, pr pull) error {
 	if len(approvals) == 0 {
 		return nil
 	}
-	before, err := a.tree(path, pr.Base.SHA)
+	before, err := a.Tree(path, pr.Base.SHA)
 	if err != nil {
 		return err
 	}
-	after, err := a.tree(path, pr.Head.SHA)
+	after, err := a.Tree(path, pr.Head.SHA)
 	if err != nil {
 		return err
 	}
@@ -223,7 +182,7 @@ func (a api) review(tenant, kind string, pr pull) error {
 			return err
 		}
 	}
-	return a.call("POST", fmt.Sprintf("%s/pulls/%d/merge", path, pr.Number), M{"Do": "fast-forward-only", "head_commit_id": pr.Head.SHA}, nil)
+	return a.Call("POST", fmt.Sprintf("%s/pulls/%d/merge", path, pr.Number), M{"Do": "fast-forward-only", "head_commit_id": pr.Head.SHA}, nil)
 }
 func (a api) validateChanges(tenant, kind, path string, before, after tree) error {
 	var err error
@@ -252,13 +211,13 @@ func (a api) validateChanges(tenant, kind, path string, before, after tree) erro
 		}
 		var old, next []byte
 		if prev.SHA != "" {
-			old, err = a.blob(path, prev)
+			old, err = a.Blob(path, prev)
 			if err != nil {
 				return err
 			}
 		}
 		if f.SHA != "" {
-			next, err = a.blob(path, f)
+			next, err = a.Blob(path, f)
 			if err != nil {
 				return err
 			}
@@ -281,7 +240,7 @@ func (a api) validateChanges(tenant, kind, path string, before, after tree) erro
 func (a api) poll(tenant, kind string) error {
 	path := "/repos/" + tenant + "/" + kind
 	var prs []pull
-	if err := a.call("GET", path+"/pulls?state=open&limit=50", nil, &prs); err != nil {
+	if err := a.Call("GET", path+"/pulls?state=open&limit=50", nil, &prs); err != nil {
 		return err
 	}
 	for _, pr := range prs {
@@ -308,8 +267,8 @@ func watcherAPI(credential string) (api, []string, error) {
 	if err != nil {
 		return api{}, nil, err
 	}
-	a.key = strings.TrimSpace(string(token))
-	if a.key == "" {
+	a.Token = strings.TrimSpace(string(token))
+	if a.Token == "" {
 		return api{}, nil, errors.New("empty Forgejo credential")
 	}
 	tenants, err := os.ReadFile(dir + "/tenants")
@@ -411,7 +370,7 @@ func (a api) signingKey() string {
 	if a.approvalKey != "" {
 		return a.approvalKey
 	}
-	return a.key
+	return a.Token
 }
 func (a api) approvalBody(tenant string, pr pull, user string) string {
 	return approvals.Body(a.signingKey(), tenant, pr, user)

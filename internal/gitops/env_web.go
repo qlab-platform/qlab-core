@@ -37,7 +37,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 				}
 			}
 		}
-		return M{"user": user, "access": access, "git": s.url}, nil
+		return M{"user": user, "access": access, "git": s.URL}, nil
 	}
 	if !slices.Contains(s.tenants, in.Tenant) || (in.Mode != "envs" && in.Mode != "deployments") || s.authorize(in.Tenant, in.Mode, user) != nil {
 		return nil, web.ErrDenied
@@ -49,14 +49,14 @@ func (s envServer) handle(user string, in edit) (M, error) {
 	path := "/repos/" + in.Tenant + "/deployments"
 	if in.Action == "status" && in.PR > 0 {
 		var pr pull
-		if err = s.call("GET", path+"/pulls/"+strconv.Itoa(in.PR), nil, &pr); err != nil {
+		if err = s.Call("GET", path+"/pulls/"+strconv.Itoa(in.PR), nil, &pr); err != nil {
 			return nil, err
 		}
 		return M{"merged": pr.Merged, "state": pr.State}, nil
 	}
 	if in.Action == "pulls" {
 		var prs []pull
-		if err = s.call("GET", path+"/pulls?state=open&limit=50", nil, &prs); err != nil {
+		if err = s.Call("GET", path+"/pulls?state=open&limit=50", nil, &prs); err != nil {
 			return nil, err
 		}
 		list := []M{}
@@ -90,14 +90,14 @@ func (s envServer) handle(user string, in edit) (M, error) {
 	}
 	if (in.Action == "read" || in.Action == "approve") && in.PR > 0 {
 		var pr pull
-		if err = s.call("GET", path+"/pulls/"+strconv.Itoa(in.PR), nil, &pr); err != nil {
+		if err = s.Call("GET", path+"/pulls/"+strconv.Itoa(in.PR), nil, &pr); err != nil {
 			return nil, err
 		}
 		if pr.Number != in.PR || pr.State != "open" || pr.Draft || pr.Base.SHA != rev || in.Base != rev || pr.Head.Repo.ID == 0 || pr.Head.Repo.ID != pr.Base.Repo.ID || pr.Base.Ref != "main" || pr.MergeBase != rev {
 			return nil, web.ErrConflict
 		}
 		before := files
-		files, err = s.tree(path, pr.Head.SHA)
+		files, err = s.Tree(path, pr.Head.SHA)
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +120,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 			}
 			body := s.approvalBody(in.Tenant, pr, user)
 			endpoint := fmt.Sprintf("%s/issues/%d/comments", path, pr.Number)
-			if e = s.call("POST", endpoint, M{"body": body}, nil); e != nil {
+			if e = s.Call("POST", endpoint, M{"body": body}, nil); e != nil {
 				return nil, e
 			}
 			return M{"roles": roles}, nil
@@ -144,7 +144,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 	if in.Mode == "deployments" {
 		if in.Action == "read" {
 			if f, ok := files[file]; ok {
-				b, e := s.blob(path, f)
+				b, e := s.Blob(path, f)
 				if e != nil {
 					return nil, e
 				}
@@ -162,7 +162,7 @@ func (s envServer) handle(user string, in edit) (M, error) {
 			return nil, e
 		}
 		if in.Action == "read" {
-			b, e := s.blob(path, files[file])
+			b, e := s.Blob(path, files[file])
 			if e != nil {
 				return nil, e
 			}
@@ -221,17 +221,17 @@ func (s envServer) handle(user string, in edit) (M, error) {
 func (a api) createPR(tenant, rev, title string, changes []M) (M, error) {
 	path := "/repos/" + tenant + "/deployments"
 	branch := "qlab-" + strings.ToLower(rand.Text())
-	if err := a.call("POST", path+"/branches", M{"old_ref_name": rev, "new_branch_name": branch}, nil); err != nil {
+	if err := a.Call("POST", path+"/branches", M{"old_ref_name": rev, "new_branch_name": branch}, nil); err != nil {
 		return nil, err
 	}
-	if err := a.call("POST", path+"/contents", M{"branch": branch, "message": title, "files": changes}, nil); err != nil {
+	if err := a.Call("POST", path+"/contents", M{"branch": branch, "message": title, "files": changes}, nil); err != nil {
 		return nil, err
 	}
 	var created struct{ Number int }
-	if err := a.call("POST", path+"/pulls", M{"head": branch, "base": "main", "title": title}, &created); err != nil {
+	if err := a.Call("POST", path+"/pulls", M{"head": branch, "base": "main", "title": title}, &created); err != nil {
 		return nil, err
 	}
-	return M{"number": created.Number, "url": fmt.Sprintf("%s/%s/deployments/pulls/%d", a.url, tenant, created.Number)}, nil
+	return M{"number": created.Number, "url": fmt.Sprintf("%s/%s/deployments/pulls/%d", a.URL, tenant, created.Number)}, nil
 }
 
 func ServeEnvs() error {
@@ -240,7 +240,7 @@ func ServeEnvs() error {
 		return err
 	}
 	d := os.Getenv("CREDENTIALS_DIRECTORY")
-	handler := web.Server{GitURL: a.url, Host: environments.EditorHost(a.url), Auth: "http://authelia.qlab-auth.svc.cluster.local:9091/api/authz/forward-auth", Handle: envServer{a, tenants}.handle}
+	handler := web.Server{GitURL: a.URL, Host: environments.EditorHost(a.URL), Auth: "http://authelia.qlab-auth.svc.cluster.local:9091/api/authz/forward-auth", Handle: envServer{a, tenants}.handle}
 	return handler.Serve(d)
 }
 

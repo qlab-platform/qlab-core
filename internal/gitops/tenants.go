@@ -24,7 +24,7 @@ func configureTenant(a api, name string) error {
 	if err := a.registry(name); err != nil {
 		return fmt.Errorf("registry %s: %w", name, err)
 	}
-	if err := appTLS(name, strings.TrimPrefix(a.url, "https://git.")); err != nil {
+	if err := appTLS(name, strings.TrimPrefix(a.URL, "https://git.")); err != nil {
 		return err
 	}
 	if err := middlewares(name); err != nil {
@@ -97,7 +97,7 @@ func (a api) projectReaders(name string) error {
 	}
 	for attempt := 0; attempt < 2; attempt++ {
 		teams = nil // Avoid reusing nested permission maps from the previous response.
-		if err := a.call("GET", path+"?limit=50", nil, &teams); err != nil {
+		if err := a.Call("GET", path+"?limit=50", nil, &teams); err != nil {
 			return err
 		}
 		for _, t := range teams {
@@ -110,7 +110,7 @@ func (a api) projectReaders(name string) error {
 			return nil
 		}
 		if attempt == 0 {
-			if err := a.call("POST", path, M{"name": "project-readers", "permission": "read", "units": []string{"repo.code", "repo.actions"}, "includes_all_repositories": true}, nil); err != nil {
+			if err := a.Call("POST", path, M{"name": "project-readers", "permission": "read", "units": []string{"repo.code", "repo.actions"}, "includes_all_repositories": true}, nil); err != nil {
 				return err
 			}
 		}
@@ -139,7 +139,7 @@ func configureTenants(a api, extra string) ([]string, error) {
 			}
 		}
 		if !exists {
-			if err := a.call("GET", "/orgs/"+extra, nil, nil); err != notFound {
+			if err := a.Call("GET", "/orgs/"+extra, nil, nil); err != notFound {
 				return nil, errors.New("cannot adopt existing organization")
 			}
 			names = append(names, extra)
