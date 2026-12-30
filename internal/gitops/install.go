@@ -1,28 +1,23 @@
 package gitops
 
 import (
-	"maps"
-
-	"github.com/qlab-platform/qlab-core/internal/gateway"
-
-	"github.com/qlab-platform/qlab-core/internal/notifications"
-	"github.com/qlab-platform/qlab-core/internal/observability"
-
-	"github.com/qlab-platform/qlab-core/internal/registry"
-
-	"github.com/qlab-platform/qlab-core/internal/certificates"
-
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/certificates"
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/environments"
+	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/installer"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/networking"
+	"github.com/qlab-platform/qlab-core/internal/notifications"
+	"github.com/qlab-platform/qlab-core/internal/observability"
+	"github.com/qlab-platform/qlab-core/internal/registry"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 

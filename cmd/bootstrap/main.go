@@ -1,8 +1,6 @@
 package main
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/gateway"
-
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +12,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/base"
 	"github.com/qlab-platform/qlab-core/internal/cli"
 	"github.com/qlab-platform/qlab-core/internal/components"
+	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/gitops"
 	"github.com/qlab-platform/qlab-core/internal/host"
 )

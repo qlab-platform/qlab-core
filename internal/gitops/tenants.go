@@ -1,8 +1,6 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
-
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +14,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/observability"
 	"github.com/qlab-platform/qlab-core/internal/state"
 	"github.com/qlab-platform/qlab-core/internal/tenants"
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
 func configureTenant(a api, name string) error {

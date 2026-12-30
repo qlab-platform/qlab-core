@@ -7,10 +7,11 @@ import (
 	"os"
 	"strconv"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/identity"
-	"gopkg.in/yaml.v3"
 )
 
 func (a api) ensure(path, post string, body M) error {

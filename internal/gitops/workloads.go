@@ -1,8 +1,6 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
-
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +14,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/tenants"
 	"github.com/qlab-platform/qlab-core/internal/workloads"
 	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
 func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {

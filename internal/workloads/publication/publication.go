@@ -1,18 +1,18 @@
 package publication
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
-
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/util/validation"
+
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
-	"k8s.io/apimachinery/pkg/util/validation"
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
 type M = map[string]any

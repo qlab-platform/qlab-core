@@ -14,6 +14,7 @@ import (
 // HTTP clients must not import platform policy or service implementations.
 func TestPackageBoundaries(t *testing.T) {
 	const prefix = "github.com/qlab-platform/qlab-core/internal/"
+	services := map[string]bool{"gateway": true, "environments": true, "observability": true}
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -49,7 +50,7 @@ func TestPackageBoundaries(t *testing.T) {
 			if from == to {
 				continue
 			}
-			if to == "gitops" || from == "clients" || ((from == "gateway" || from == "observability" || from == "environments") && (to == "gateway" || to == "observability" || to == "environments")) {
+			if to == "gitops" || from == "clients" || (services[from] && services[to]) {
 				t.Errorf("%s imports %s across a component boundary", path, target)
 			}
 		}

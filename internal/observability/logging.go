@@ -1,11 +1,11 @@
 package observability
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/manifests"
-
 	_ "embed"
 	"encoding/json"
 	"strings"
+
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 )
 
 //go:embed pod_logs.json

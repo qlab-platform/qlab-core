@@ -1,8 +1,6 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
-
 	"errors"
 	"strings"
 
@@ -10,6 +8,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
 const edgeControl = "qlab-gateway-controller"

@@ -1,13 +1,12 @@
 package observability
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/certificates"
-
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"os"
 
+	"github.com/qlab-platform/qlab-core/internal/certificates"
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/state"

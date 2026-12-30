@@ -2,10 +2,6 @@ package web
 
 import (
 	"crypto/tls"
-
-	"github.com/qlab-platform/qlab-core/internal/environments"
-	"github.com/qlab-platform/qlab-core/internal/identity"
-
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -15,6 +11,9 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/environments"
+	"github.com/qlab-platform/qlab-core/internal/identity"
 )
 
 //go:embed env.html

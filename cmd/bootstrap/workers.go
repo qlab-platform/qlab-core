@@ -1,8 +1,6 @@
 package main
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
-
 	"fmt"
 
 	"github.com/qlab-platform/qlab-core/internal/access"
@@ -10,6 +8,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/gitops"
 	"github.com/qlab-platform/qlab-core/internal/notifications"
 	"github.com/qlab-platform/qlab-core/internal/observability"
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
 func workerCommand(args []string) func() error {

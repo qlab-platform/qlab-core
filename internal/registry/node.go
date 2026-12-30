@@ -9,8 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/qlab-platform/qlab-core/internal/state"
 	"k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
 func hostsEntry(raw []byte, host, ip string) ([]byte, error) {

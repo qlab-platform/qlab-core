@@ -1,8 +1,6 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
-
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -14,6 +12,7 @@ import (
 
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/gateway"
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
 type domainClaim struct{ Enabled bool }

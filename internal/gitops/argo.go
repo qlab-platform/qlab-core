@@ -1,15 +1,9 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
-
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
-
-	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
-	"github.com/qlab-platform/qlab-core/internal/state"
-
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -19,8 +13,11 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
-
 	kyaml "sigs.k8s.io/yaml"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/state"
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
 // Official v3.6.7 manifests/core-install.yaml (see README for checksum).

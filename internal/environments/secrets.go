@@ -1,9 +1,6 @@
 package environments
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
-	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
-
 	"context"
 	"errors"
 	"fmt"
@@ -11,15 +8,15 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes"
-
 	metaclient "k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
 type SecretController struct {

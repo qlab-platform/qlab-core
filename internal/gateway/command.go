@@ -1,10 +1,7 @@
 package gateway
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
-
 	"crypto/rand"
-
 	"encoding/base64"
 	"errors"
 	"flag"
@@ -16,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
 type Repository struct {
@@ -109,7 +108,7 @@ func (cmd Command) Run(args []string) error {
 				opts = append(opts, "-i", *identity, "-o", "IdentitiesOnly=yes")
 			}
 			ssh := exec.Command("ssh", append(opts, *target, "bash", "-s", "--", pub, nonce, domain, strconv.FormatBool(*platform || nodes[*name].Platform))...)
-			ssh.Stdin = strings.NewReader(RemoteSetup)
+			ssh.Stdin = strings.NewReader(remoteSetup)
 			ssh.Stderr = os.Stderr
 			out, e := ssh.Output()
 			if e != nil {

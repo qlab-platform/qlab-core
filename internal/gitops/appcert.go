@@ -1,10 +1,9 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/certificates"
-
 	"os"
 
+	"github.com/qlab-platform/qlab-core/internal/certificates"
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 )
 

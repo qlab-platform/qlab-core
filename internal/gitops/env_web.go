@@ -1,14 +1,7 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/environments/web"
-
 	"crypto/rand"
-
-	"github.com/qlab-platform/qlab-core/internal/config"
-	"github.com/qlab-platform/qlab-core/internal/environments"
-	"github.com/qlab-platform/qlab-core/internal/workloads"
-
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -19,6 +12,11 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/qlab-platform/qlab-core/internal/config"
+	"github.com/qlab-platform/qlab-core/internal/environments"
+	"github.com/qlab-platform/qlab-core/internal/environments/web"
+	"github.com/qlab-platform/qlab-core/internal/workloads"
 )
 
 type envServer struct {

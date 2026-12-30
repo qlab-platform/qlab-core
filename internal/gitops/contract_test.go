@@ -1,13 +1,12 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/environments"
-
 	"bytes"
 	"encoding/json"
 	"os"
 	"testing"
 
+	"github.com/qlab-platform/qlab-core/internal/environments"
 	"github.com/qlab-platform/qlab-core/internal/observability"
 )
 

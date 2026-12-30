@@ -1,16 +1,16 @@
 package environments
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
-	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
-
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	"filippo.io/age"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
 	"github.com/qlab-platform/qlab-core/internal/state"
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
 // EnsureKeys refuses to replace a lost key when encrypted files exist.

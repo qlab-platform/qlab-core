@@ -1,13 +1,12 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
-
 	"errors"
 	"strings"
 
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/networking"
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
 func (a api) exposure(tenant, kind string, after tree) error {

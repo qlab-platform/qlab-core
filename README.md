@@ -361,3 +361,11 @@ Install и update используют один путь настройки до
 ```sh
 QLAB_FULL=1 QLAB_UPGRADE_FROM=/path/to/previous go test -tags multipass -count=1 -timeout 50m -v ./integration
 ```
+
+### Границы компонентов
+
+- Порядок запуска сервисов и остановку при первой ошибке задаёт [installer.Services](internal/installer/services.go). Зависимости передаются из [gitops](internal/gitops/install.go). Только успешная установка переходит к проверке готовности и очистке inventory.
+- Проверка PR находится в [gitops/approvals](internal/gitops/approvals/review.go). Для каждой требуемой роли нужен допуск на текущую ревизию. Правила членства и ролей находятся в [identity](internal/identity/permissions.go).
+- JSON дашбордов лежит в [observability/dashboards](internal/observability/dashboards). Для tenant-дашбордов заголовок задаёт [Overview](internal/observability/dashboard.go). Изменение встроенного шаблона не перезаписывает пользовательские правки в Grafana.
+- HTTP-интерфейс редактора находится в [environments/web](internal/environments/web), обработчик изменений в Git подключается снаружи. Управление ключами и синхронизация Secret находятся в [environments](internal/environments).
+- [Тест зависимостей](internal/architecture/boundaries_test.go) проверяет прямые импорты рабочего Go-кода. Подсистемы не импортируют GitOps, а Gateway, Environments и Observability не импортируют друг друга.

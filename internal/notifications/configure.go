@@ -1,13 +1,13 @@
 package notifications
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
-	"github.com/qlab-platform/qlab-core/internal/manifests"
-
 	"errors"
 	"fmt"
 
 	"golang.org/x/term"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/manifests"
 )
 
 func Configure(args []string) error {

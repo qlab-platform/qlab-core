@@ -1,14 +1,12 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
-
-	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
-
 	"slices"
 	"testing"
 
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
 	"github.com/qlab-platform/qlab-core/internal/identity"
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
 func TestGatewayDomains(t *testing.T) {

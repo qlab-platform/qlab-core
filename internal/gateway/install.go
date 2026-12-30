@@ -1,15 +1,8 @@
 package gateway
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
-
 	"crypto/ecdh"
 	"crypto/rand"
-
-	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
-	"github.com/qlab-platform/qlab-core/internal/manifests"
-	"github.com/qlab-platform/qlab-core/internal/state"
-
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -18,10 +11,15 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/state"
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
 //go:embed gateway.sh
-var RemoteSetup string
+var remoteSetup string
 
 const edgeName = "qlab-gateway"
 const dir = "/etc/qlab/gitops"

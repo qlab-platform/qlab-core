@@ -1,15 +1,14 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
-
-	"github.com/qlab-platform/qlab-core/internal/environments/web"
-
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
+	"github.com/qlab-platform/qlab-core/internal/environments/web"
 )
 
 // Exercise the browser -> bot comment -> watcher path without writing to Git.

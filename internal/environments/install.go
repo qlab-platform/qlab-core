@@ -1,8 +1,6 @@
 package environments
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/certificates"
-
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -19,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/certificates"
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/state"

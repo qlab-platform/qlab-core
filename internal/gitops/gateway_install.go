@@ -1,21 +1,19 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
-
 	"crypto/rand"
-
-	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
-	"github.com/qlab-platform/qlab-core/internal/config"
-	"github.com/qlab-platform/qlab-core/internal/gateway"
-	"github.com/qlab-platform/qlab-core/internal/notifications"
-
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
+	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
+	"github.com/qlab-platform/qlab-core/internal/config"
+	"github.com/qlab-platform/qlab-core/internal/gateway"
+	"github.com/qlab-platform/qlab-core/internal/notifications"
 )
 
 const edgeRepo = "/repos/qlab/gateways"

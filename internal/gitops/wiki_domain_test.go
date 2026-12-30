@@ -1,10 +1,10 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
-
 	"strings"
 	"testing"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
 )
 
 func TestWikiInstallationDomain(t *testing.T) {

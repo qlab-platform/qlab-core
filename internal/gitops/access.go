@@ -1,10 +1,6 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
-
-	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
-
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -13,10 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/gitops/approvals"
 	"github.com/qlab-platform/qlab-core/internal/networking"
 	"github.com/qlab-platform/qlab-core/internal/workloads"
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 
 type tree = forgejo.Tree

@@ -1,8 +1,6 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
-
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -11,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
 	"github.com/qlab-platform/qlab-core/internal/identity"
 )
 

@@ -1,8 +1,6 @@
 package publication
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
-
 	"errors"
 	"net"
 	"slices"
@@ -10,6 +8,8 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 	"k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
 func Zone(host string) string {

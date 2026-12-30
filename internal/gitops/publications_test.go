@@ -1,12 +1,12 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/certificates"
-
 	"crypto/x509"
 	"encoding/pem"
 	"strings"
 	"testing"
+
+	"github.com/qlab-platform/qlab-core/internal/certificates"
 )
 
 func TestTenantCert(t *testing.T) {

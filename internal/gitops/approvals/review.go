@@ -1,11 +1,11 @@
 package approvals
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
-	"github.com/qlab-platform/qlab-core/internal/identity"
-
 	"errors"
 	"strings"
+
+	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
+	"github.com/qlab-platform/qlab-core/internal/identity"
 )
 
 type Repository interface {
