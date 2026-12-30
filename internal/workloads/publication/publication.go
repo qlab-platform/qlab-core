@@ -1,6 +1,8 @@
-package gitops
+package publication
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
+
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,7 +15,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
-type publication struct {
+type M = map[string]any
+type Publication struct {
 	Application   string
 	Visibility    string
 	Domains       []string
@@ -21,8 +24,8 @@ type publication struct {
 	DefaultDomain *bool `yaml:"defaultDomain"`
 }
 
-func route(domain, tenant, name string, b []byte) ([]M, error) {
-	cfg := publication{Visibility: "private"}
+func Render(domain, tenant, name string, b []byte) ([]M, error) {
+	cfg := Publication{Visibility: "private"}
 	if config.Decode(b, &cfg) != nil {
 		return nil, errors.New("invalid publication YAML")
 	}
@@ -32,10 +35,10 @@ func route(domain, tenant, name string, b []byte) ([]M, error) {
 	if err := cfg.validateEdge(domain); err != nil {
 		return nil, err
 	}
-	if !label.MatchString(cfg.Application) {
+	if !endpoints.Name.MatchString(cfg.Application) {
 		return nil, errors.New("invalid application")
 	}
-	host := cfg.origin(name + "." + tenant + ".apps." + domain)
+	host := cfg.Origin(name + "." + tenant + ".apps." + domain)
 	if domain == "" || len(validation.IsDNS1123Subdomain(host)) > 0 {
 		return nil, errors.New("invalid publication domain")
 	}
@@ -69,7 +72,7 @@ func authorize(domain, upstream string, client *http.Client) http.Handler {
 		host := strings.TrimSuffix(strings.ToLower(r.Header.Get("X-Forwarded-Host")), ":443")
 		suffix := ".apps." + domain
 		parts := strings.Split(strings.TrimSuffix(host, suffix), ".")
-		if !strings.HasSuffix(host, suffix) || len(parts) != 2 || !label.MatchString(parts[0]) || !label.MatchString(parts[1]) || r.Header.Get("X-Forwarded-Proto") != "https" || (r.URL.Path != "/internal" && r.URL.Path != "/private") {
+		if !strings.HasSuffix(host, suffix) || len(parts) != 2 || !endpoints.Name.MatchString(parts[0]) || !endpoints.Name.MatchString(parts[1]) || r.Header.Get("X-Forwarded-Proto") != "https" || (r.URL.Path != "/internal" && r.URL.Path != "/private") {
 			deny(403)
 			return
 		}
@@ -128,7 +131,7 @@ func Serve(domain string) error {
 	return server.ListenAndServe()
 }
 
-func gate(domain, sum string) error {
+func InstallGate(domain, sum string) error {
 	const ns = "qlab-auth"
 	const name = "publication-auth"
 	labels := M{"app": name}
@@ -147,7 +150,7 @@ func gate(domain, sum string) error {
 	_, err := kubecli.Run(nil, "-n", ns, "rollout", "status", "deploy/"+name, "--timeout=3m")
 	return err
 }
-func middlewares(tenant string) error {
+func InstallMiddlewares(tenant string) error {
 	ns := "tenant-" + tenant
 	headers := M{"customRequestHeaders": M{"Cookie": "", "Remote-User": "", "Remote-Groups": "", "Remote-Email": "", "Remote-Name": ""}, "customResponseHeaders": M{"Set-Cookie": ""}}
 	if err := kubecli.Apply(manifests.Object("traefik.io/v1alpha1", "Middleware", ns, "qlab-scrub", M{"headers": headers})); err != nil {
@@ -164,7 +167,7 @@ func middlewares(tenant string) error {
 
 // The per-tenant wildcard also covers the reserved internal origin. Its
 // first label starts with a digit and cannot collide with user route names.
-func (p publication) origin(host string) string {
+func (p Publication) Origin(host string) string {
 	if p.DefaultDomain != nil && !*p.DefaultDomain {
 		return "0-edge-" + host
 	}

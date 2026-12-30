@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
+
 	"fmt"
 
 	"github.com/qlab-platform/qlab-core/internal/access"
@@ -16,7 +18,7 @@ func workerCommand(args []string) func() error {
 		case "tenant-metrics":
 			return func() error { return observability.ServeMetrics(args[1]) }
 		case "publication-auth":
-			return func() error { return gitops.Serve(args[1]) }
+			return func() error { return publication.Serve(args[1]) }
 		}
 	}
 	if len(args) != 1 {

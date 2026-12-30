@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
+
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -12,52 +14,10 @@ import (
 
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/gateway"
-	"golang.org/x/net/publicsuffix"
-	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 type domainClaim struct{ Enabled bool }
 
-func zone(host string) string {
-	if len(validation.IsDNS1123Subdomain(host)) != 0 || net.ParseIP(host) != nil {
-		return ""
-	}
-	for _, s := range strings.Split(host, ".") {
-		if len(s) > 63 {
-			return ""
-		}
-	}
-	z, err := publicsuffix.EffectiveTLDPlusOne(host)
-	if err != nil {
-		return ""
-	}
-	return z
-}
-func validZone(host, base string) bool {
-	return host != "" && zone(host) == host && host != zone(base) && !strings.HasSuffix(host, ".test") && !strings.HasSuffix(host, ".local")
-}
-func (p publication) validateEdge(base string) error {
-	if p.Domains != nil && p.Visibility != "public" {
-		return errors.New("custom domains require public visibility")
-	}
-	if p.DefaultDomain != nil && !*p.DefaultDomain && len(p.Domains) == 0 {
-		return errors.New("defaultDomain false requires a custom domain")
-	}
-	if p.Gateways != nil && len(p.Gateways) == 0 {
-		return errors.New("empty gateways")
-	}
-	for i, h := range p.Domains {
-		if !validZone(zone(h), base) || slices.Contains(p.Domains[:i], h) {
-			return errors.New("invalid or duplicate custom host")
-		}
-	}
-	for i, g := range p.Gateways {
-		if !label.MatchString(g) || slices.Contains(p.Gateways[:i], g) {
-			return errors.New("invalid or duplicate gateway")
-		}
-	}
-	return nil
-}
 func publicationRoles(before, after tree) []string {
 	var roles []string
 	for _, files := range []tree{before, after} {
@@ -106,7 +66,7 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 			continue
 		}
 		z := strings.TrimSuffix(strings.TrimPrefix(k, "domains/"), ".yaml")
-		if k != "domains/"+z+".yaml" || !validZone(z, base) {
+		if k != "domains/"+z+".yaml" || !publication.ValidZone(z, base) {
 			return errors.New("use domains/<registrable-domain>.yaml")
 		}
 		b, err := a.Blob(path, f)
@@ -146,7 +106,7 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 		if err != nil {
 			return err
 		}
-		var p publication
+		var p publication.Publication
 		if config.Decode(b, &p) != nil {
 			return errors.New("invalid route")
 		}
@@ -154,7 +114,7 @@ func (a api) checkDomains(tenant, path string, before, after tree, pr int) error
 			continue
 		}
 		for _, h := range p.Domains {
-			if hosts[h] || (!claims[zone(h)] && f.SHA != before[k].SHA) {
+			if hosts[h] || (!claims[publication.Zone(h)] && f.SHA != before[k].SHA) {
 				return fmt.Errorf("unclaimed or duplicate domain %s", h)
 			}
 			hosts[h] = true

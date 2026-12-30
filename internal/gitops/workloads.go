@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,7 +29,7 @@ func resources(domain, tenant, kind, name string, b []byte) ([]M, error) {
 	case "network":
 		return networking.Render(domain, tenant, name, b)
 	case "publications":
-		return route(domain, tenant, name, b)
+		return publication.Render(domain, tenant, name, b)
 	case "resources":
 		var cfg struct {
 			Size      int `yaml:"storageGi"`

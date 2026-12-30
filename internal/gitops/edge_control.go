@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
+
 	"errors"
 	"strings"
 
@@ -67,7 +69,7 @@ func gatewayRoutes(base string, a api, tenants []string) (map[string]gateway.Tar
 			}
 			z := strings.TrimSuffix(strings.TrimPrefix(k, "domains/"), ".yaml")
 			var c domainClaim
-			if validZone(z, base) && config.Decode(b, &c) == nil && c.Enabled && verifyZone(z, a.challenge(tenant, z)) {
+			if publication.ValidZone(z, base) && config.Decode(b, &c) == nil && c.Enabled && verifyZone(z, a.challenge(tenant, z)) {
 				if claimed[z] != "" {
 					return nil, errors.New("domain conflict")
 				}
@@ -79,20 +81,20 @@ func gatewayRoutes(base string, a api, tenants []string) (map[string]gateway.Tar
 				continue
 			}
 			name := strings.TrimSuffix(strings.TrimPrefix(k, "routes/"), ".yaml")
-			var p publication
+			var p publication.Publication
 			if !label.MatchString(name) || config.Decode(b, &p) != nil || p.Visibility == "none" {
 				continue
 			}
-			if _, err := route(base, tenant, name, b); err != nil {
+			if _, err := publication.Render(base, tenant, name, b); err != nil {
 				return nil, err
 			}
 			host := name + "." + tenant + ".apps." + base
-			target := gateway.Target{Host: p.origin(host), Gateways: p.Gateways}
+			target := gateway.Target{Host: p.Origin(host), Gateways: p.Gateways}
 			if p.DefaultDomain == nil || *p.DefaultDomain {
 				out[host] = target
 			}
 			for _, h := range p.Domains {
-				if claimed[zone(h)] != tenant {
+				if claimed[publication.Zone(h)] != tenant {
 					continue
 				}
 				if _, ok := out[h]; ok {

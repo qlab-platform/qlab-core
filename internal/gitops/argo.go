@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
+
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -83,7 +85,7 @@ spec:
 	if err = os.Chmod(target, 0755); err != nil {
 		return err
 	}
-	if err = gate(strings.TrimPrefix(host, "git."), sum); err != nil {
+	if err = publication.InstallGate(strings.TrimPrefix(host, "git."), sum); err != nil {
 		return err
 	}
 	z, err := gzip.NewReader(bytes.NewReader(core))

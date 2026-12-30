@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
+
 	"errors"
 	"strings"
 
@@ -40,7 +42,7 @@ func (a api) exposure(tenant, kind string, after tree) error {
 				}
 				rules = append(rules, cfg)
 			} else if strings.HasPrefix(key, "routes/") {
-				var p publication
+				var p publication.Publication
 				if config.Decode(b, &p) != nil {
 					return errors.New("invalid publication")
 				}

@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
+
 	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
 
 	"encoding/base64"
@@ -60,7 +62,7 @@ func (a api) allowed(tenant, kind, name string, old, next []byte) error {
 			if b == nil {
 				continue
 			}
-			var p publication
+			var p publication.Publication
 			if config.Decode(b, &p) != nil {
 				return denied
 			}

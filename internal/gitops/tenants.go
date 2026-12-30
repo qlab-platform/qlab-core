@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,7 +29,7 @@ func configureTenant(a api, name string) error {
 	if err := appTLS(name, strings.TrimPrefix(a.URL, "https://git.")); err != nil {
 		return err
 	}
-	if err := middlewares(name); err != nil {
+	if err := publication.InstallMiddlewares(name); err != nil {
 		return err
 	}
 	// Do not let a tenant's applications reach other namespaces or the host.

@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
+
 	"github.com/qlab-platform/qlab-core/internal/clients/forgejo"
 
 	"slices"
@@ -11,11 +13,11 @@ import (
 
 func TestGatewayDomains(t *testing.T) {
 	for _, z := range []string{"", "com", "co.uk", "test", "example.test", "example.ru", "api.tenant.net", "127.0.0.1", "*.site.com", "-a.com"} {
-		if validZone(z, "lab.example.ru") {
+		if publication.ValidZone(z, "lab.example.ru") {
 			t.Errorf("accepted %q", z)
 		}
 	}
-	if !validZone("tenant.co.uk", "example.ru") {
+	if !publication.ValidZone("tenant.co.uk", "example.ru") {
 		t.Fatal("valid registrable domain rejected")
 	}
 	for _, cfg := range []string{
@@ -27,11 +29,11 @@ func TestGatewayDomains(t *testing.T) {
 		"gateways: []",
 		"gateways: [ru-1, ru-1]",
 	} {
-		if _, err := route("example.ru", "acme", "shop", []byte("application: hello\n"+cfg)); err == nil {
+		if _, err := publication.Render("example.ru", "acme", "shop", []byte("application: hello\n"+cfg)); err == nil {
 			t.Errorf("accepted %q", cfg)
 		}
 	}
-	if _, err := route("example.ru", "acme", "shop", []byte("application: hello\nvisibility: public\ndomains: [api.site.com]\ngateways: [ru-1]\ndefaultDomain: false")); err != nil {
+	if _, err := publication.Render("example.ru", "acme", "shop", []byte("application: hello\nvisibility: public\ndomains: [api.site.com]\ngateways: [ru-1]\ndefaultDomain: false")); err != nil {
 		t.Fatal(err)
 	}
 }
