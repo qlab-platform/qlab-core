@@ -74,7 +74,13 @@ func Run(install func(*Session) error) error {
 	if err = install(inv); err != nil {
 		return err
 	}
-	return inv.finish()
+	if err := inv.waitReady(); err != nil {
+		return err
+	}
+	if err := inv.pruneObsolete(); err != nil {
+		return err
+	}
+	return inv.commit()
 }
 
 func (in *Session) resource(kind string) dynamic.ResourceInterface {
@@ -167,7 +173,7 @@ func (in *Session) prune(key string, uid types.UID) error {
 	return nil
 }
 
-func (in *Session) finish() error {
+func (in *Session) waitReady() error {
 	if len(in.current) == 0 {
 		return errors.New("empty qlab-self inventory")
 	}
@@ -178,6 +184,9 @@ func (in *Session) finish() error {
 			}
 		}
 	}
+	return nil
+}
+func (in *Session) pruneObsolete() error {
 	for key, uid := range in.previous {
 		if _, keep := in.current[key]; !keep {
 			if err := in.prune(key, uid); err != nil {
@@ -185,6 +194,9 @@ func (in *Session) finish() error {
 			}
 		}
 	}
+	return nil
+}
+func (in *Session) commit() error {
 	b, err := json.Marshal(in.current)
 	if err != nil {
 		return err

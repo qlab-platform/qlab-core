@@ -32,3 +32,16 @@ func TestServiceOrderAndFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestComponentBarrier(t *testing.T) {
+	trace := ""
+	record := func(s string) func() error { return func() error { trace += s; return nil } }
+	a := Component{Name: "a", Install: record("a"), Ready: record("A")}
+	b := Component{Name: "b", Install: record("b"), Ready: record("B")}
+	if runComponents([]Component{a, a}) == nil || trace != "" {
+		t.Fatal("duplicate component caused side effects")
+	}
+	if err := runComponents([]Component{a, b}); err != nil || trace != "abAB" {
+		t.Fatal(trace, err)
+	}
+}
