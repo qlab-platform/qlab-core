@@ -1,8 +1,6 @@
 package main
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/installer"
-
 	"errors"
 	"fmt"
 	"os"
@@ -17,6 +15,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/gitops"
 	"github.com/qlab-platform/qlab-core/internal/host"
+	"github.com/qlab-platform/qlab-core/internal/installer"
 )
 
 func main() {

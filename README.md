@@ -369,3 +369,11 @@ QLAB_FULL=1 QLAB_UPGRADE_FROM=/path/to/previous go test -tags multipass -count=1
 - JSON дашбордов лежит в [observability/grafana/dashboards](internal/observability/grafana/dashboards). Для tenant-дашбордов заголовок задаёт [Overview](internal/observability/grafana/dashboard.go). Изменение встроенного шаблона не перезаписывает пользовательские правки в Grafana.
 - HTTP-интерфейс редактора находится в [environments/web](internal/environments/web), обработчик изменений в Git подключается снаружи. Управление ключами и синхронизация Secret находятся в [environments](internal/environments).
 - [Тест зависимостей](internal/architecture/boundaries_test.go) проверяет прямые импорты рабочего Go-кода. Подсистемы не импортируют GitOps, а Gateway, Environments и Observability не импортируют друг друга.
+
+### Проверка установки и мониторинга
+
+[Порядок установки платформы](internal/installer/platform.go) задаёт создание репозиториев и приложений, ожидание синхронизации Argo CD и запуск сервисов. Перед очисткой устаревших объектов установщик проверяет готовность развёртываний. При сбое применение останавливается без автоматического отката уже внесённых изменений.
+
+В [observability](internal/observability) сбор метрик находится в `collector`, обнаружение целей в `discovery`, конфигурация Prometheus и прокси в `prometheus`. Общий под Loki и Alloy описан в `logging`, дашборды и синхронизация организаций в `grafana`.
+
+При запуске теста обновления с `QLAB_UPGRADE_FROM` сначала выполняется [сравнение генераторов](integration/check-render.sh) на чистой VM. Скрипт проверяет план, приложения с пробами, метриками и переменными окружения, отклонение неизвестного поля и приватную публикацию. Затем начинается реальная установка предыдущей версии. Для проверки манифестов без VM выполните `go test ./internal/gitops -run 'TestManifestContracts|TestServicePolicies|TestMonitoring'`.

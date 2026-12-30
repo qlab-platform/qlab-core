@@ -1,10 +1,6 @@
 package grafana
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
-
-	"github.com/qlab-platform/qlab-core/internal/observability/logging"
-
 	"errors"
 	"fmt"
 	"net/http"
@@ -15,6 +11,8 @@ import (
 
 	"github.com/qlab-platform/qlab-core/internal/clients/grafanaapi"
 	"github.com/qlab-platform/qlab-core/internal/identity"
+	"github.com/qlab-platform/qlab-core/internal/observability/logging"
+	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
 )
 
 // Grafana's administrative API is called over loopback by the sync sidecar.

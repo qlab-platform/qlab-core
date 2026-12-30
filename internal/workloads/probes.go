@@ -1,11 +1,11 @@
 package workloads
 
 import (
+	"fmt"
+
 	corev1 "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
-
-	"fmt"
 
 	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )

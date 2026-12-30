@@ -1,17 +1,10 @@
 package collector
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/manifests"
-
-	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
-
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
-
 	"net/http"
 	"os"
 	"strings"
@@ -19,10 +12,13 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
+
+	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
 // Shared Prometheus scrapes a loopback exporter with read access to configured namespaces.

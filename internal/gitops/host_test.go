@@ -1,13 +1,12 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/observability/grafana"
-
 	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/qlab-platform/qlab-core/internal/networking"
+	"github.com/qlab-platform/qlab-core/internal/observability/grafana"
 )
 
 func TestSystemIngress(t *testing.T) {

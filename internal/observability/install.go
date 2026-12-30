@@ -1,8 +1,6 @@
 package observability
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/observability/grafana"
-
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -11,6 +9,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/certificates"
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/observability/grafana"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 

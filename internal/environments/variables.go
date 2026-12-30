@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
+	"filippo.io/age"
+	"gopkg.in/yaml.v3"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"filippo.io/age"
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
-	"gopkg.in/yaml.v3"
 )
 
 type M = map[string]any

@@ -1,18 +1,15 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
-
-	"github.com/qlab-platform/qlab-core/internal/observability/logging"
-
-	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
-
 	"bytes"
 	"encoding/json"
 	"os"
 	"testing"
 
 	"github.com/qlab-platform/qlab-core/internal/environments"
+	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
+	"github.com/qlab-platform/qlab-core/internal/observability/logging"
+	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
 )
 
 func checkManifest(t *testing.T, name string, v any) {

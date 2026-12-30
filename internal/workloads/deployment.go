@@ -1,21 +1,21 @@
 package workloads
 
 import (
+	"errors"
+	"regexp"
+
+	"gopkg.in/yaml.v3"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	"errors"
-	"regexp"
-
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/registry"
 	"github.com/qlab-platform/qlab-core/internal/tenants"
 	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
-	"gopkg.in/yaml.v3"
 )
 
 type M = map[string]any

@@ -1,13 +1,12 @@
 package prometheus
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
-
 	_ "embed"
 	"strings"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
 )
 
 type M = map[string]any

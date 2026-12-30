@@ -1,15 +1,15 @@
 package tenants
 
 import (
-	corev1 "k8s.io/api/core/v1"
-
 	"errors"
 	"fmt"
 	"regexp"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+
 	"github.com/qlab-platform/qlab-core/internal/config"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
-	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 type Capacity struct {

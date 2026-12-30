@@ -1,12 +1,12 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
-
 	"encoding/json"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
 )
 
 func TestAppEndpoints(t *testing.T) {

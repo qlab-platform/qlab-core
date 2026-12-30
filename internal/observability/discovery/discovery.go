@@ -1,8 +1,6 @@
 package discovery
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/manifests"
-
 	"context"
 	"encoding/json"
 	"net"
@@ -11,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
-
 	corev1 "k8s.io/api/core/v1"
-
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
+
+	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/workloads/endpoints"
 )
 
 // HTTP service discovery only accepts addresses from Kubernetes PodStatus.

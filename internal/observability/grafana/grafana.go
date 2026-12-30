@@ -1,13 +1,11 @@
 package grafana
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
-
-	"github.com/qlab-platform/qlab-core/internal/observability/logging"
-
 	"sort"
 
 	"github.com/qlab-platform/qlab-core/internal/manifests"
+	"github.com/qlab-platform/qlab-core/internal/observability/logging"
+	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
 )
 
 func GrafanaResources(image, domain string, settings, syncData map[string][]byte, cert, key []byte) []M {

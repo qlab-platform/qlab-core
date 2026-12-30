@@ -1,8 +1,6 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
-
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +11,7 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/networking"
+	"github.com/qlab-platform/qlab-core/internal/observability/discovery"
 	"github.com/qlab-platform/qlab-core/internal/state"
 	"github.com/qlab-platform/qlab-core/internal/tenants"
 	"github.com/qlab-platform/qlab-core/internal/workloads/publication"

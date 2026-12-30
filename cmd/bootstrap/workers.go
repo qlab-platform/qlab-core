@@ -1,14 +1,13 @@
 package main
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/observability/collector"
-
 	"fmt"
 
 	"github.com/qlab-platform/qlab-core/internal/access"
 	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/gitops"
 	"github.com/qlab-platform/qlab-core/internal/notifications"
+	"github.com/qlab-platform/qlab-core/internal/observability/collector"
 	"github.com/qlab-platform/qlab-core/internal/workloads/publication"
 )
 

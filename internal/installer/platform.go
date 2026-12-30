@@ -28,6 +28,7 @@ func Install(p Platform, extra string) error {
 		return configure(p, extra, session)
 	})
 }
+
 func configure(p Platform, extra string, resources manifests.Applier) error {
 	if err := p.Connect(); err != nil {
 		return err

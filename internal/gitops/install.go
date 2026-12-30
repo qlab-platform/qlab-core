@@ -1,10 +1,6 @@
 package gitops
 
 import (
-	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
-
-	"github.com/qlab-platform/qlab-core/internal/observability/logging"
-
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -20,6 +16,8 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/notifications"
 	"github.com/qlab-platform/qlab-core/internal/observability"
+	"github.com/qlab-platform/qlab-core/internal/observability/logging"
+	"github.com/qlab-platform/qlab-core/internal/observability/prometheus"
 	"github.com/qlab-platform/qlab-core/internal/registry"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
