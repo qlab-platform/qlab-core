@@ -1,4 +1,4 @@
-package gitops
+package environments
 
 import (
 	"archive/tar"
@@ -10,7 +10,7 @@ import (
 )
 
 func TestEditorIsolation(t *testing.T) {
-	if editorHost("https://git.qlab.test") != "envs.self.qlab.test" {
+	if EditorHost("https://git.qlab.test") != "envs.self.qlab.test" {
 		t.Fatal("unexpected service zone")
 	}
 	dep := editorDeployment("test:1", M{"app": editorName}, nil)

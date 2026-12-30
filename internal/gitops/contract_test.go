@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/environments"
+
 	"bytes"
 	"encoding/json"
 	"os"
@@ -38,5 +40,5 @@ func TestManifestContracts(t *testing.T) {
 	}
 	check("logs", observability.LogResources([]string{"acme", "demo"}))
 	check("datasources", []M{observability.MetricsSource("qlab"), observability.MetricsSource("demo"), observability.LogSource("qlab"), observability.LogSource("demo")})
-	check("policies", []M{editorPolicy(M{"app": "envs"}), observability.AppMetricsIngress(), observability.AppMetricsEgress("demo"), observability.MetricsEgress(), observability.LogEgress()})
+	check("policies", []M{environments.EditorPolicy(M{"app": "envs"}), observability.AppMetricsIngress(), observability.AppMetricsEgress("demo"), observability.MetricsEgress(), observability.LogEgress()})
 }

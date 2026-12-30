@@ -1,4 +1,4 @@
-package gitops
+package environments
 
 import (
 	"archive/tar"
@@ -10,8 +10,6 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
-
-	"github.com/qlab-platform/qlab-core/internal/environments"
 )
 
 // Build a deterministic single-layer image from the two static Linux binaries
@@ -38,7 +36,7 @@ func editorLayer(out io.Writer, files []string) error {
 	return layer.Close()
 }
 
-func importEditorImage() (string, error) {
+func ImportImage() (string, error) {
 	layer, err := os.CreateTemp("", "qlab-envs-layer-*")
 	if err != nil {
 		return "", err
@@ -46,7 +44,7 @@ func importEditorImage() (string, error) {
 	defer os.Remove(layer.Name())
 	defer layer.Close()
 	hash := sha256.New()
-	if err = editorLayer(io.MultiWriter(layer, hash), []string{"/opt/qlab/gitops", environments.SopsBin}); err != nil {
+	if err = editorLayer(io.MultiWriter(layer, hash), []string{"/opt/qlab/gitops", SopsBin}); err != nil {
 		return "", err
 	}
 	size, err := layer.Seek(0, io.SeekCurrent)

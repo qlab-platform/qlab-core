@@ -1,4 +1,4 @@
-package gitops
+package environments
 
 import (
 	"github.com/qlab-platform/qlab-core/internal/certificates"
@@ -20,16 +20,15 @@ import (
 	"time"
 
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
-	"github.com/qlab-platform/qlab-core/internal/environments"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
-func ensureSops() error {
+func EnsureSops() error {
 	hashes := map[string]string{"arm64": "f66de6f528dca946e910d74fa36a62a7714c11d0db16bd3c9bd8acf73b66704b", "amd64": "14e2e1ba3bef31e74b70cf0b674f6443c80f6c5f3df15d05ffc57c34851b4998"}
 	check := func(b []byte) bool { return fmt.Sprintf("%x", sha256.Sum256(b)) == hashes[runtime.GOARCH] }
-	if b, err := os.ReadFile(environments.SopsBin); err == nil && check(b) {
-		return os.Chmod(environments.SopsBin, 0755)
+	if b, err := os.ReadFile(SopsBin); err == nil && check(b) {
+		return os.Chmod(SopsBin, 0755)
 	}
 	c := http.Client{Timeout: 2 * time.Minute}
 	r, err := c.Get("https://github.com/getsops/sops/releases/download/v3.12.2/sops-v3.12.2.linux." + runtime.GOARCH)
@@ -41,22 +40,22 @@ func ensureSops() error {
 	if err != nil || r.StatusCode != 200 || !check(b) {
 		return errors.New("SOPS download or checksum failed")
 	}
-	if err = state.Save(environments.SopsBin, b); err != nil {
+	if err = state.Save(SopsBin, b); err != nil {
 		return err
 	}
-	return os.Chmod(environments.SopsBin, 0755)
+	return os.Chmod(SopsBin, 0755)
 }
-func editorHost(url string) string {
+func EditorHost(url string) string {
 	return "envs.self." + strings.TrimPrefix(url, "https://git.")
 }
 
 const selfNS = manifests.SelfNS
 const editorName = "qlab-envs"
 
-func deployEditor(resources applier, a api, image string, data map[string][]byte, ca []byte, pair, edge certificates.Pair) error {
+func DeployEditor(resources manifests.Applier, gitURL string, image string, data map[string][]byte, ca []byte, edge certificates.Pair) error {
 	const ns = selfNS
 	const name = editorName
-	host := editorHost(a.url)
+	host := EditorHost(gitURL)
 	var err error
 	labels := M{"app": name}
 	meta := func() M { return M{"name": name, "namespace": ns} }
@@ -73,7 +72,7 @@ func deployEditor(resources applier, a api, image string, data map[string][]byte
 	ingress["metadata"].(M)["annotations"] = M{"traefik.ingress.kubernetes.io/router.entrypoints": "websecure", "traefik.ingress.kubernetes.io/router.tls": "true"}
 	for _, res := range []M{
 		{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns, "labels": M{"pod-security.kubernetes.io/enforce": "restricted"}}},
-		editorPolicy(labels),
+		EditorPolicy(labels),
 		{"apiVersion": "v1", "kind": "Secret", "metadata": M{"name": "editor-credentials", "namespace": ns}, "data": data},
 		editorDeployment(image, labels, data),
 		{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls", "metadata": M{"name": name + "-tls", "namespace": ns}, "data": map[string][]byte{"tls.crt": edge.Cert, "tls.key": edge.Key}},
@@ -114,7 +113,7 @@ func editorDeployment(image string, labels M, credentials map[string][]byte) M {
 	return manifests.Object("apps/v1", "Deployment", selfNS, editorName, M{"replicas": 1, "revisionHistoryLimit": 2, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels, "annotations": M{"qlab/credentials": fmt.Sprintf("%x", sha256.Sum256(b))}}, "spec": pod}})
 }
 
-func editorPolicy(labels M) M {
+func EditorPolicy(labels M) M {
 	auth := M{"to": []M{manifests.Peer("qlab-auth", "app", "authelia")}, "ports": []M{{"port": 9091}}}
 	return manifests.Policy(editorName, labels, []M{manifests.FromTraefik(8444)}, []M{manifests.ToTraefik(), auth, manifests.ToDNS()})
 }

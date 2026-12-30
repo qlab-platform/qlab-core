@@ -21,6 +21,8 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/state"
 )
 
+const selfNS = manifests.SelfNS
+
 type applier = manifests.Applier
 type standalone struct{}
 
@@ -106,7 +108,7 @@ func installPlatform(extra string, resources applier) error {
 	return state.Save(dir+"/enabled", []byte("qlab/users\n"))
 }
 func installServices(resources applier, a api, tenants []string) error {
-	if err := ensureSops(); err != nil {
+	if err := environments.EnsureSops(); err != nil {
 		return err
 	}
 	for _, t := range tenants {
@@ -138,15 +140,15 @@ func installServices(resources applier, a api, tenants []string) error {
 	if err != nil {
 		return err
 	}
-	pair, err := certificates.LoadOrCreate(dir+"/env-tls.json", editorHost(a.url), &ca)
+	pair, err := certificates.LoadOrCreate(dir+"/env-tls.json", environments.EditorHost(a.url), &ca)
 	if err != nil {
 		return err
 	}
-	edge, err := certificates.LoadOrCreate(dir+"/env-ingress.json", editorHost(a.url), &ca)
+	edge, err := certificates.LoadOrCreate(dir+"/env-ingress.json", environments.EditorHost(a.url), &ca)
 	if err != nil {
 		return err
 	}
-	image, err := importEditorImage()
+	image, err := environments.ImportImage()
 	if err != nil {
 		return err
 	}
@@ -173,7 +175,7 @@ func installServices(resources applier, a api, tenants []string) error {
 			return err
 		}
 	}
-	if err = deployEditor(resources, a, image, data, ca.Cert, pair, edge); err != nil {
+	if err = environments.DeployEditor(resources, a.url, image, data, ca.Cert, edge); err != nil {
 		return err
 	}
 	if err = installWorkers(resources, image, tenants, data); err != nil {

@@ -356,7 +356,7 @@ func ServeEnvs() error {
 		return err
 	}
 	d := os.Getenv("CREDENTIALS_DIRECTORY")
-	handler := envServer{a, tenants, editorHost(a.url), "http://authelia.qlab-auth.svc.cluster.local:9091/api/authz/forward-auth"}
+	handler := envServer{a, tenants, environments.EditorHost(a.url), "http://authelia.qlab-auth.svc.cluster.local:9091/api/authz/forward-auth"}
 	srv := http.Server{Addr: ":8444", Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 30 * time.Second, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13}}
 	return srv.ListenAndServeTLS(d+"/env.crt", d+"/env.key")
 }
