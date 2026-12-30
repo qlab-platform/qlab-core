@@ -1,6 +1,9 @@
 package gitops
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/notifications"
+	"github.com/qlab-platform/qlab-core/internal/observability"
+
 	"github.com/qlab-platform/qlab-core/internal/registry"
 
 	"github.com/qlab-platform/qlab-core/internal/certificates"
@@ -175,14 +178,22 @@ func installServices(resources applier, a api, tenants []string) error {
 			return err
 		}
 	}
-	if err = environments.DeployEditor(resources, a.url, image, data, ca.Cert, edge); err != nil {
-		return err
-	}
-	if err = installWorkers(resources, image, tenants, data); err != nil {
-		return err
-	}
-	if err = installEdge(resources, image, tenants); err != nil {
-		return err
-	}
-	return installMonitoring(resources, image, tenants, data, ca)
+	var grafana observability.GrafanaAccess
+	return (installer.Services{
+		Editor:        func() error { return environments.DeployEditor(resources, a.url, image, data, ca.Cert, edge) },
+		Workers:       func() error { return installWorkers(resources, image, tenants, data) },
+		Gateway:       func() error { return installEdge(resources, image, tenants) },
+		CheckGrafana:  grafana.Load,
+		Prometheus:    func() error { return installProm(resources, image, tenants) },
+		Logs:          func() error { return manifests.ApplyAll(resources, observability.LogResources(tenants)...) },
+		Notifications: func() error { return notifications.Install(resources, image) },
+		Grafana: func() error {
+			return grafana.Install(resources, image, dir, data, ca, func() (string, error) { return token("reader", "read:repository") })
+		},
+		MonitoringReady: func() error { return observability.WaitReadyAndRetireLegacy(tenants) },
+	}).Run()
+}
+
+func installProm(resources applier, image string, tenants []string) error {
+	return observability.InstallProm(resources, image, tenants, deployedEdges(), notifications.Name)
 }
