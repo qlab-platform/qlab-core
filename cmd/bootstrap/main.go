@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/qlab-platform/qlab-core/internal/installer"
+
 	"errors"
 	"fmt"
 	"os"
@@ -97,7 +99,7 @@ func runHost(cmd cli.Command) error {
 		if err = host.Run("apply"); err != nil {
 			return err
 		}
-		if err = gitops.Install(""); err != nil {
+		if err = installer.Install(&gitops.Platform{}, ""); err != nil {
 			return err
 		}
 		return host.Run("monitor")
@@ -113,10 +115,10 @@ func runHost(cmd cli.Command) error {
 		return components.PrepareCilium()
 	}
 	if action == "gitops" {
-		return gitops.Install("")
+		return installer.Install(&gitops.Platform{}, "")
 	}
 	if action == "tenant" {
-		return gitops.Install(cmd.Args[0])
+		return installer.Install(&gitops.Platform{}, cmd.Args[0])
 	}
 	if action == "access" {
 		if len(changes) != 0 {
@@ -179,7 +181,7 @@ func runHost(cmd cli.Command) error {
 		if err = access.Apply(domain, path); err != nil {
 			return err
 		}
-		if err = gitops.Install(""); err != nil {
+		if err = installer.Install(&gitops.Platform{}, ""); err != nil {
 			return err
 		}
 		return finishRelease()

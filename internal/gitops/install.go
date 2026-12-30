@@ -14,7 +14,6 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/gateway"
 	"github.com/qlab-platform/qlab-core/internal/installer"
 	"github.com/qlab-platform/qlab-core/internal/manifests"
-	"github.com/qlab-platform/qlab-core/internal/networking"
 	"github.com/qlab-platform/qlab-core/internal/notifications"
 	"github.com/qlab-platform/qlab-core/internal/observability"
 	"github.com/qlab-platform/qlab-core/internal/registry"
@@ -28,15 +27,9 @@ type standalone struct{}
 
 func (standalone) Apply(obj any) error { return kubecli.Apply(obj) }
 
-func Install(extra string) error {
-	return installer.Run(func(session *installer.Session) error { return installPlatform(extra, session) })
-}
-func installPlatform(extra string, resources applier) error {
-	for _, ns := range []string{"qlab-auth", "qlab-git", "qlab-infra", "qlab-system"} {
-		if err := kubecli.Apply(networking.SystemIngress(ns)); err != nil {
-			return err
-		}
-	}
+type Platform struct{ repo api }
+
+func (p *Platform) Connect() error {
 	if err := ensureBot(); err != nil {
 		return err
 	}
@@ -58,20 +51,30 @@ func installPlatform(extra string, resources applier) error {
 	if err != nil {
 		return fmt.Errorf("Forgejo ingress readiness: %w", err)
 	}
+	p.repo = a
+	return nil
+}
+func (p *Platform) Repositories(extra string) ([]string, error) {
+	a := p.repo
+	var err error
 	fmt.Println("Configuring Forgejo organizations and protected repositories")
 	if err = a.createRepos(); err != nil {
-		return err
+		return nil, err
 	}
 	if err = retireOwners(); err != nil {
-		return err
+		return nil, err
 	}
 	names, err := configureTenants(a, extra)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err = a.wiki(); err != nil {
-		return err
+		return nil, err
 	}
+	return names, nil
+}
+func (p *Platform) Applications() error {
+	a := p.repo
 	fmt.Println("Installing Argo CD Core")
 	d, err := directory()
 	if err != nil {
@@ -85,29 +88,17 @@ func installPlatform(extra string, resources applier) error {
 	if err = app(a, repo, "qlab-auth", "qlab-users", []M{{"group": "", "kind": "Secret"}}); err != nil {
 		return err
 	}
-	for _, n := range names {
-		if err = configureTenant(a, n); err != nil {
-			return err
-		}
-	}
-	for _, tenant := range names {
-		for _, part := range []string{"deployments", "publications", "resources", "network"} {
-			if err = waitSync("qlab-" + part + "-" + tenant); err != nil {
-				return err
-			}
-		}
-	}
-	if err = waitSync("qlab-users"); err != nil {
-		return err
-	}
-	if err = installServices(resources, a, names); err != nil {
-		return err
-	}
-
+	return nil
+}
+func (p *Platform) Tenant(name string) error   { return configureTenant(p.repo, name) }
+func (p *Platform) WaitSync(name string) error { return waitSync(name) }
+func (p *Platform) MarkEnabled() error {
+	a := p.repo
 	fmt.Println("Repositories ready", a.URL+"/qlab/users")
 	return state.Save(dir+"/enabled", []byte("qlab/users\n"))
 }
-func installServices(resources applier, a api, tenants []string) error {
+func (p *Platform) Services(resources applier, tenants []string) error {
+	a := p.repo
 	if err := environments.EnsureSops(); err != nil {
 		return err
 	}
