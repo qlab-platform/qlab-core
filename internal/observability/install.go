@@ -30,7 +30,7 @@ func (state *GrafanaAccess) Load() error {
 	if err != nil {
 		return err
 	}
-	if json.Unmarshal(raw, &state) != nil || state.GrafanaClient == "" {
+	if json.Unmarshal(raw, state) != nil || state.GrafanaClient == "" {
 		return errors.New("run bootstrap access with the installation domain to enable Grafana OIDC")
 	}
 	return nil

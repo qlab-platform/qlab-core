@@ -1,6 +1,8 @@
 package gitops
 
 import (
+	"maps"
+
 	"github.com/qlab-platform/qlab-core/internal/gateway"
 
 	"github.com/qlab-platform/qlab-core/internal/notifications"
@@ -11,13 +13,11 @@ import (
 	"github.com/qlab-platform/qlab-core/internal/certificates"
 
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
-	"filippo.io/age"
 	"github.com/qlab-platform/qlab-core/internal/clients/kubecli"
 	"github.com/qlab-platform/qlab-core/internal/environments"
 	"github.com/qlab-platform/qlab-core/internal/installer"
@@ -116,30 +116,8 @@ func installServices(resources applier, a api, tenants []string) error {
 	if err := environments.EnsureSops(); err != nil {
 		return err
 	}
-	for _, t := range tenants {
-		if !label.MatchString(t) {
-			return errors.New("invalid tenant")
-		}
-		if _, err := environments.Identity(t); os.IsNotExist(err) {
-			_, files, e := a.snapshot(t)
-			if e != nil {
-				return e
-			}
-			for path := range files {
-				if strings.HasPrefix(path, "secrets/") {
-					return fmt.Errorf("restore age key for %s", t)
-				}
-			}
-			key, e := age.GenerateX25519Identity()
-			if e != nil {
-				return e
-			}
-			if e = state.Save(environments.KeyPath(t), []byte(key.String()+"\n")); e != nil {
-				return e
-			}
-		} else if err != nil {
-			return err
-		}
+	if err := environments.EnsureKeys(tenants, a.snapshot); err != nil {
+		return err
 	}
 	ca, err := certificates.LoadOrCreate(dir+"/apps-ca.json", "", nil)
 	if err != nil {
@@ -165,16 +143,18 @@ func installServices(resources applier, a api, tenants []string) error {
 	if err != nil {
 		return err
 	}
-	data := map[string][]byte{"access.json": conf, "env.crt": pair.Cert, "env.key": pair.Key, "env-web": []byte(tokenValue), "tenants": []byte(strings.Join(tenants, " "))}
+	trust := map[string][]byte{"access.json": conf, "tenants": []byte(strings.Join(tenants, " "))}
 	for _, file := range []string{"traefik", "access-ca.crt"} {
 		path := dir + "/" + file
 		if file == "access-ca.crt" {
 			path = "/etc/qlab/access-ca.crt"
 		}
-		if data[file], err = os.ReadFile(path); err != nil {
+		if trust[file], err = os.ReadFile(path); err != nil {
 			return err
 		}
 	}
+	data := maps.Clone(trust)
+	data["env-web"] = []byte(tokenValue)
 	for _, t := range tenants {
 		if data["age-"+t], err = os.ReadFile(environments.KeyPath(t)); err != nil {
 			return err
@@ -182,7 +162,12 @@ func installServices(resources applier, a api, tenants []string) error {
 	}
 	var grafana observability.GrafanaAccess
 	return (installer.Services{
-		Editor:        func() error { return environments.DeployEditor(resources, a.URL, image, data, ca.Cert, edge) },
+		Editor: func() error {
+			editor := maps.Clone(data)
+			editor["env.crt"] = pair.Cert
+			editor["env.key"] = pair.Key
+			return environments.DeployEditor(resources, a.URL, image, editor, ca.Cert, edge)
+		},
 		Workers:       func() error { return installWorkers(resources, image, tenants, data) },
 		Gateway:       func() error { return installEdge(resources, image, tenants) },
 		CheckGrafana:  grafana.Load,
@@ -190,7 +175,7 @@ func installServices(resources applier, a api, tenants []string) error {
 		Logs:          func() error { return manifests.ApplyAll(resources, observability.LogResources(tenants)...) },
 		Notifications: func() error { return notifications.Install(resources, image) },
 		Grafana: func() error {
-			return grafana.Install(resources, image, dir, data, ca, func() (string, error) { return token("reader", "read:repository") })
+			return grafana.Install(resources, image, dir, trust, ca, func() (string, error) { return token("reader", "read:repository") })
 		},
 		MonitoringReady: func() error { return observability.WaitReadyAndRetireLegacy(tenants) },
 	}).Run()
