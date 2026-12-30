@@ -147,19 +147,14 @@ func grafanaAccess(u grafUser, tenant string, d identity.Directory, local identi
 	if !ok || account.Disabled || u.IsDisabled || u.Login != "administrator" && !strings.EqualFold(account.Email, u.Email) {
 		return "", false
 	}
-	if tenant == "qlab" {
-		if d.Active(u.Login, "administrators") {
-			return "Viewer", false
-		}
+	access := d.Monitoring(u.Login, tenant, local)
+	if !access.Overview {
 		return "", false
 	}
-	if d.Can(u.Login, tenant, "grafana-admin", local) {
-		return "Editor", true
+	if access.Edit {
+		return "Editor", access.Private
 	}
-	if d.Can(u.Login, tenant, "grafana-read", local) {
-		return "Viewer", true
-	}
-	return "Viewer", false
+	return "Viewer", access.Private
 }
 
 func (g dashboardAPI) syncMembers(t string, users []grafUser, d identity.Directory, local identity.Grants, logsOnly bool) error {

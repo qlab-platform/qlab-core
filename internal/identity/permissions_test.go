@@ -31,3 +31,22 @@ func TestTenantPermissions(t *testing.T) {
 		t.Fatal("disabled user retained role")
 	}
 }
+
+func TestMonitoringRoles(t *testing.T) {
+	d := Directory{Users: map[string]User{"alice": {Groups: []string{"demo"}}}}
+	grants, err := ParseGrants([]byte("users: {alice: {roles: [grafana-read]}}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Monitoring("alice", "demo", grants); got != (MonitoringAccess{Overview: true, Private: true}) {
+		t.Fatal(got)
+	}
+	if got := d.Monitoring("alice", "other", grants); got != (MonitoringAccess{Overview: true}) {
+		t.Fatal(got)
+	}
+	for _, user := range []string{"alice", "missing"} {
+		if got := d.Monitoring(user, "qlab", grants); got != (MonitoringAccess{}) {
+			t.Fatal(got)
+		}
+	}
+}

@@ -30,3 +30,20 @@ func (d Directory) CanReview(user, tenant, kind string, read func(string) ([]byt
 	}
 	return d.Can(user, tenant, kind, g), nil
 }
+
+// MonitoringAccess separates the tenant overview from restricted workloads and logs.
+type MonitoringAccess struct {
+	Overview, Private, Edit bool
+}
+
+func (d Directory) Monitoring(user, tenant string, grants Grants) MonitoringAccess {
+	account, ok := d.Users[user]
+	if !ok || account.Disabled {
+		return MonitoringAccess{}
+	}
+	if tenant == "qlab" {
+		return MonitoringAccess{Overview: d.Active(user, "administrators")}
+	}
+	edit := d.Can(user, tenant, "grafana-admin", grants)
+	return MonitoringAccess{Overview: true, Private: edit || d.Can(user, tenant, "grafana-read", grants), Edit: edit}
+}
