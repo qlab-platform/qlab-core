@@ -62,6 +62,8 @@ func TestBootstrap(t *testing.T) {
 		if prior := os.Getenv("QLAB_UPGRADE_FROM"); prior != "" {
 			mp("transfer", prior, vm+":previous")
 			guest("chmod", "+x", "previous")
+			mp("transfer", "check-render.sh", vm+":check-render.sh")
+			guest("sudo", "sh", "check-render.sh")
 			guest("sudo", "./previous", "install", "qlab.test")
 			mp("transfer", "check-upgrade.sh", vm+":check-upgrade.sh")
 			guest("sudo", "sh", "check-upgrade.sh")
