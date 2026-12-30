@@ -72,7 +72,7 @@ func DeployEditor(resources manifests.Applier, gitURL string, image string, data
 	ingress["metadata"].(M)["annotations"] = M{"traefik.ingress.kubernetes.io/router.entrypoints": "websecure", "traefik.ingress.kubernetes.io/router.tls": "true"}
 	for _, res := range []M{
 		{"apiVersion": "v1", "kind": "Namespace", "metadata": M{"name": ns, "labels": M{"pod-security.kubernetes.io/enforce": "restricted"}}},
-		EditorPolicy(labels),
+		EditorPolicy(editorName),
 		{"apiVersion": "v1", "kind": "Secret", "metadata": M{"name": "editor-credentials", "namespace": ns}, "data": data},
 		editorDeployment(image, labels, data),
 		{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls", "metadata": M{"name": name + "-tls", "namespace": ns}, "data": map[string][]byte{"tls.crt": edge.Cert, "tls.key": edge.Key}},
@@ -113,9 +113,9 @@ func editorDeployment(image string, labels M, credentials map[string][]byte) M {
 	return manifests.Object("apps/v1", "Deployment", selfNS, editorName, M{"replicas": 1, "revisionHistoryLimit": 2, "selector": M{"matchLabels": labels}, "template": M{"metadata": M{"labels": labels, "annotations": M{"qlab/credentials": fmt.Sprintf("%x", sha256.Sum256(b))}}, "spec": pod}})
 }
 
-func EditorPolicy(labels M) M {
-	auth := M{"to": []M{manifests.Peer("qlab-auth", "app", "authelia")}, "ports": []M{{"port": 9091}}}
-	return manifests.Policy(editorName, labels, []M{manifests.FromTraefik(8444)}, []M{manifests.ToTraefik(), auth, manifests.ToDNS()})
+func EditorPolicy(app string) M {
+	auth := manifests.To(manifests.Peer("qlab-auth", "app", "authelia"), 9091)
+	return manifests.Policy(editorName, app, []manifests.IngressRule{manifests.FromTraefik(8444)}, []manifests.EgressRule{manifests.ToTraefik(), auth, manifests.ToDNS()})
 }
 func checkEditor(host, ip string, ca []byte) error {
 	roots := x509.NewCertPool()

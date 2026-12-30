@@ -23,6 +23,15 @@ func TestManifestContracts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Normalize field order for typed Kubernetes structs.
+		var normalized any
+		if err = json.Unmarshal(got, &normalized); err != nil {
+			t.Fatal(err)
+		}
+		got, err = json.MarshalIndent(normalized, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
 		if !bytes.Equal(bytes.TrimSpace(want), got) {
 			t.Errorf("unexpected manifest change in %s", path)
 		}
@@ -40,5 +49,5 @@ func TestManifestContracts(t *testing.T) {
 	}
 	check("logs", observability.LogResources([]string{"acme", "demo"}))
 	check("datasources", []M{observability.MetricsSource("qlab"), observability.MetricsSource("demo"), observability.LogSource("qlab"), observability.LogSource("demo")})
-	check("policies", []M{environments.EditorPolicy(M{"app": "envs"}), observability.AppMetricsIngress(), observability.AppMetricsEgress("demo"), observability.MetricsEgress(), observability.LogEgress()})
+	check("policies", []any{environments.EditorPolicy("envs"), observability.AppMetricsIngress(), observability.AppMetricsEgress("demo"), observability.MetricsEgress(), observability.LogEgress()})
 }

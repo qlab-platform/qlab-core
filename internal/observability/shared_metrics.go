@@ -14,8 +14,8 @@ func proxyPort() M { return M{"name": "tenant", "port": 8080, "targetPort": 8080
 func proxyIngress() M {
 	return M{"fromEndpoints": []M{{"matchLabels": M{"app": grafana}}}, "toPorts": []M{{"ports": []M{{"port": "8080", "protocol": "TCP"}}}}}
 }
-func MetricsEgress() M {
-	return M{"to": []M{{"podSelector": M{"matchLabels": M{"app": "prom-qlab"}}}}, "ports": []M{{"port": 9090}, {"port": 8080}}}
+func MetricsEgress() manifests.EgressRule {
+	return manifests.To(manifests.LocalApp("prom-qlab"), 9090, 8080)
 }
 
 func MetricsSource(t string) M {

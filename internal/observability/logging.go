@@ -82,7 +82,4 @@ func LogSource(t string) M {
 		"secureJsonData": M{"httpHeaderValue1": logNamespace(t)}}
 }
 
-func LogEgress() M {
-	selector := M{"matchLabels": M{"app": "qlab-logs"}}
-	return M{"to": []M{{"podSelector": selector}}, "ports": []M{{"port": 3100}}}
-}
+func LogEgress() manifests.EgressRule { return manifests.To(manifests.LocalApp("qlab-logs"), 3100) }
